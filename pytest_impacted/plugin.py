@@ -144,6 +144,7 @@ def pytest_configure(config: Config):
 
     """
     validate_config(config)
+    config.addinivalue_line("markers", "impacted_always: run even when dependency analysis selects nothing")
 
     config.addinivalue_line(
         "markers",
@@ -395,7 +396,7 @@ def pytest_collection_modifyitems(session, config, items):
     skip = get_option("impacted_unimpacted") == Unimpacted.SKIP or analysed_alone
     unimpacted: set[pytest.Item] = set()
     for item in items:
-        if item in impacted_items:
+        if item in impacted_items or item.get_closest_marker("impacted_always") is not None:
             item.add_marker(pytest.mark.impacted)
         elif skip:
             item.add_marker(pytest.mark.skip(reason=NOT_IMPACTED))
