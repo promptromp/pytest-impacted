@@ -32,6 +32,14 @@ Four kinds of test always run, as no analysis can judge them: items from non-Pyt
 
 To mark them skipped instead, as releases up to 0.35 did, pass `--impacted-unimpacted=skip` (ini: `impacted_unimpacted = "skip"`). Each then reports `SKIPPED (not impacted by the changes)`. `--impacted-unimpacted=deselect` restores the default when the ini says `skip`.
 
+Use `@pytest.mark.impacted_always` on a test or class, or
+`pytestmark = pytest.mark.impacted_always` in a test module, for safety checks
+whose dependencies cannot be described by imports (source scans or subprocess
+probes, for example). These tests run even when analysis selects nothing,
+including with xdist and `--impacted-unimpacted=skip`. Explicit `-k`/`-m`
+filters and normal skip markers still apply. This is a pytest collection
+policy: the `impacted-tests` CLI does not collect or inspect pytest markers.
+
 The tests the analysis selects carry the `impacted` marker, for plugins and reports to read. Do not filter on it with `-m`: when the plugin runs every test instead (git cannot run, the analysis failed), no test carries it, so `-m impacted` would leave nothing to run; and the tests not impacted are deselected anyway.
 
 ## Git Modes
