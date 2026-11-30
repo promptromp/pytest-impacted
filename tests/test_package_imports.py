@@ -149,3 +149,24 @@ def test_conservative_selection_does_not_reuse_the_default_cached_graph(make_git
     assert resolve_impacted_tests(["app.subject"], default) == []
     selected = resolve_impacted_tests(["app.subject"], conservative)
     assert {Path(conservative.nodes[node]["path"]).name for node in selected} == {"test_value.py"}
+
+
+def test_initializer_edges_keep_conftest_helper_dependencies_active(make_git_project):
+    project = make_git_project(
+        {
+            "app/__init__.py": "import testing.helpers\n",
+            "app/nested/__init__.py": "",
+            "app/nested/child.py": "X = 1\n",
+            "testing/__init__.py": "",
+            "testing/helpers.py": "H = 1\n",
+            "suite/conftest.py": "import testing.helpers\n",
+            "suite/test_child.py": "from app.nested.child import X\ndef test_child(): assert X == 1\n",
+            "suite/test_other.py": "def test_other(): assert True\n",
+        },
+        INI.replace("impacted_module = app", "impacted_module = app/nested"),
+    )
+    (project.path / "testing/helpers.py").write_text("H = 2\n")
+
+    result = project.runpytest_subprocess("--impacted", "--impacted-package-imports")
+
+    result.assert_outcomes(passed=2)

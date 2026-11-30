@@ -793,6 +793,7 @@ def _parse_project(
                     linker.local_targets(path, candidate)
         plugin_edges = _pytest_plugin_edges(linker, declarations)
         if package_imports:
+            # Discover enclosing initializers outside the walks for the next parsing pass.
             _package_initializers(linker)
         pending = {name: path for name, path in linker.modules.items() if name not in imports}
         if not pending:
