@@ -751,6 +751,7 @@ def _parse_project(
     backend: Backend,
     ignore_type_checking_imports: bool = False,
     narrowed: frozenset[str] = frozenset(),
+    package_imports: bool = False,
 ) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
     """The import candidates of every module, and the ``pytest_plugins`` edges.
 
@@ -791,9 +792,27 @@ def _parse_project(
                 if linker.looks_locally(path, candidate):
                     linker.local_targets(path, candidate)
         plugin_edges = _pytest_plugin_edges(linker, declarations)
+        if package_imports:
+            _package_initializers(linker)
         pending = {name: path for name, path in linker.modules.items() if name not in imports}
         if not pending:
             return imports, plugin_edges
+
+
+def _package_initializers(linker: _Linker) -> dict[str, set[str]]:
+    """Each node's enclosing initializers, through all names it imports under.
+
+    Looking them up also discovers initializers outside the walks. Namespace packages
+    add no file; an alias through a symlink can run an initializer absent from the canonical name.
+    """
+    initializers: dict[str, set[str]] = {}
+    names = {**{name: name for name in linker.modules}, **linker.aliases}
+    for name, node in names.items():
+        for parent in _enclosing_packages(import_base(name)):
+            for initializer in linker.targets(parent):
+                if initializer != node and is_package_file(linker.modules[initializer]):
+                    initializers.setdefault(node, set()).add(initializer)
+    return initializers
 
 
 def _star_names(linker: _Linker, importer: str, packages: list[str], exported: Callable[[str], list[str]]) -> list[str]:
@@ -929,6 +948,7 @@ def build_dep_tree(
     pythonpath: str | Path | Iterable[str | Path] = (),
     ignore_type_checking_imports: bool = False,
     backend: str | None = "auto",
+    package_imports: bool = False,
 ) -> nx.DiGraph:
     """Build a dependency tree using filesystem discovery (no imports).
 
@@ -959,7 +979,9 @@ def build_dep_tree(
     :mod:`pytest_impacted.type_only`) — is none: no edge, no module followed through it, nothing in
     ``graph["unresolved"]``. It still counts as evidence that an assumed import root is on ``sys.path``.
     Every other import under ``if TYPE_CHECKING:`` is an edge, and so are test code's and a package
-    ``__init__.py``'s (see :func:`_narrowed_files`).
+    ``__init__.py``'s (see :func:`_narrowed_files`). With *package_imports*, enclosing package
+    initializers are followed too, using reach-only edges: an implicit package import must not reclassify
+    a test helper as application code and thereby narrow the conftest rules.
     """
     root = canonical_root(root_dir)
     forget_listings()  # files may have come or gone since a graph was last built in this process
@@ -984,7 +1006,7 @@ def build_dep_tree(
     # Only application code loses its type-only imports, and not a package's __init__.py (see _narrowed_files).
     narrowed = _narrowed_files(package, tests_package, root) if ignore_type_checking_imports else frozenset()
     parser = backend_for(ignore_type_checking_imports, backend)
-    imports, plugin_edges = _parse_project(linker, parser, ignore_type_checking_imports, narrowed)
+    imports, plugin_edges = _parse_project(linker, parser, ignore_type_checking_imports, narrowed, package_imports)
 
     digraph = nx.DiGraph()
     unresolved: dict[str, set[str]] = {}
@@ -1008,6 +1030,12 @@ def build_dep_tree(
         for plugin in plugin_edges.get(name, ()):
             # No guess: pytest imports a declared plugin, and fails the run if it cannot.
             _add_import(digraph, name, plugin, guessed=False)
+    if package_imports:
+        for name, initializers in _package_initializers(linker).items():
+            for initializer in initializers:
+                if not digraph.has_edge(name, initializer):
+                    digraph.add_edge(name, initializer, **{Edge.RUNS_INIT: True})
+        digraph.graph[Graph.RUNS_INIT] = True
     # pytest registers plugins for the whole session; see PytestImpactStrategy.
     for plugin in {plugin for plugins in plugin_edges.values() for plugin in plugins}:
         digraph.nodes[plugin][Node.PYTEST_PLUGIN] = True

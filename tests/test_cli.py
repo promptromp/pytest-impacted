@@ -62,6 +62,7 @@ DEFAULT_CALL = {
     "file_map": [],
     "pythonpath": [],
     "ignore_type_checking_imports": False,
+    "package_imports": False,
     "backend": "auto",
 }
 
@@ -133,6 +134,7 @@ def cli(tmp_path, monkeypatch, entry_points):
             ["ignore-type-checking-imports: True"],
             id="type-only",
         ),
+        pytest.param(["--package-imports"], {"package_imports": True}, ["package-imports: True"], id="package imports"),
         pytest.param(["--backend", "python"], {"backend": "python"}, ["backend: python"], id="the python backend"),
     ],
 )

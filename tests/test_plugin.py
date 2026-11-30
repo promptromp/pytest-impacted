@@ -41,6 +41,7 @@ CLI_OPTION_DESTS = {
     "impacted_invalidate_all",
     "impacted_map",
     "impacted_conftest_imports",
+    "impacted_package_imports",
     "impacted_ignore_type_checking_imports",
     "impacted_unimpacted",
     "impacted_backend",

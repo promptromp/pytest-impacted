@@ -27,6 +27,7 @@ class TestCaching:
             pythonpath=(),
             ignore_type_checking_imports=False,
             backend="auto",
+            package_imports=False,
         )
 
         # Both results should be the same
@@ -53,6 +54,7 @@ class TestCaching:
             pythonpath=(),
             ignore_type_checking_imports=False,
             backend="auto",
+            package_imports=False,
         )
         mock_build_tree.assert_any_call(
             "mypackage",
@@ -61,6 +63,7 @@ class TestCaching:
             pythonpath=(),
             ignore_type_checking_imports=False,
             backend="auto",
+            package_imports=False,
         )
 
         # Results should be different
@@ -105,6 +108,7 @@ class TestCaching:
             pythonpath=(),
             ignore_type_checking_imports=False,
             backend="auto",
+            package_imports=False,
         )
         assert result1 is result2
 
@@ -165,6 +169,7 @@ class TestCaching:
             pythonpath=(),
             ignore_type_checking_imports=True,
             backend="auto",
+            package_imports=False,
         )
 
 

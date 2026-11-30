@@ -147,7 +147,7 @@ fi
 ```
 
 The CLI accepts `--module`, `--git-mode`, `--base-branch`, `--no-merge-base`, `--root-dir`, `-c/--config-file`, `--tests-dir`,
-`--verbose`, `--no-dep-files`, `--invalidate-all`, `--map`, `--conftest-imports`, `--ignore-type-checking-imports` and `--disable-ext`, each defaulting to its pytest setting (`impacted_module`, …) when one is configured, plus an `--impacted-ext-{ext}-{option} VALUE` option for each option of an installed extension (it takes a value, `true` or `false` for a boolean). If your tests live outside the package,
+`--verbose`, `--no-dep-files`, `--invalidate-all`, `--map`, `--conftest-imports`, `--package-imports`, `--ignore-type-checking-imports` and `--disable-ext`, each defaulting to its pytest setting (`impacted_module`, …) when one is configured, plus an `--impacted-ext-{ext}-{option} VALUE` option for each option of an installed extension (it takes a value, `true` or `false` for a boolean). If your tests live outside the package,
 pass `--tests-dir` here as well — see the [usage guide](https://promptromp.github.io/pytest-impacted/usage/#impacted-tests-options).
 
 In branch mode, CI must fetch the base ref and enough history to find the fork point — e.g. `fetch-depth: 0` with `actions/checkout`, whose default fetches only the checked-out commit — and name it as the remote-tracking ref (`origin/main`): a PR checkout has no local `main`.
@@ -189,6 +189,7 @@ Command-line flags override these defaults. A boolean set to `true` here has no 
 | `--impacted-invalidate-all` | `[]` | Glob for files that, when changed, mark **all** tests as impacted (repeatable) |
 | `--impacted-map` | `[]` | `GLOB=PATH`: a changed file matching `GLOB` counts as a change to `PATH` — a test file, a module, a `conftest.py` or a directory (repeatable) |
 | `--impacted-conftest-imports` | `false` | Also select every test beneath a `conftest.py` that imports changed *application* code — see [below](#strategy-based-architecture) |
+| `--impacted-package-imports` | `false` | Follow dependencies loaded by enclosing package initializers; safer for side effects, but eager facades can broaden selection substantially |
 | `--impacted-ignore-type-checking-imports` | `false` | Leave application code's type-only imports out of the dependency graph — those under `if TYPE_CHECKING:` whose names only annotations use — so the import cycles they close stop selecting each other's tests. A name the code uses, a string names, or the module never uses (a lazy `__init__`'s exports) keeps its import, and test code and package `__init__.py` files keep all of their own; a test running a type checker is no longer selected through them — see the [usage guide](https://promptromp.github.io/pytest-impacted/usage/#astimpactstrategy) |
 | `--impacted-unimpacted` | `deselect` | What becomes of tests not impacted: `deselect` them, or `skip` them (the behaviour up to 0.35) |
 | `--impacted-backend` | `auto` | Which parser reads the imports: `auto` (pytest-impacted-rs when installed and new enough, the standard library's `ast` otherwise) or `python` (`ast`, whatever is installed); both find the same imports |

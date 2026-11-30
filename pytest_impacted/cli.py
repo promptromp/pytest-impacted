@@ -187,6 +187,7 @@ def _run(
     invalidate_all,
     file_map,
     conftest_imports,
+    package_imports,
     ignore_type_checking_imports,
     disable_ext,
     backend,
@@ -208,6 +209,8 @@ def _run(
         click.secho("  map: {}".format(", ".join(file_map)), fg="blue", bold=True, err=True)
     if conftest_imports:
         click.secho("  conftest-imports: True", fg="blue", bold=True, err=True)
+    if package_imports:
+        click.secho("  package-imports: True", fg="blue", bold=True, err=True)
     if ignore_type_checking_imports:
         click.secho("  ignore-type-checking-imports: True", fg="blue", bold=True, err=True)
     if backend != "auto":
@@ -269,6 +272,7 @@ def _run(
             pythonpath=pythonpath,
             ignore_type_checking_imports=ignore_type_checking_imports,
             backend=backend,
+            package_imports=package_imports,
         )
     except GitUnavailableError as err:
         # Printing nothing would read as "no tests impacted" to a script piping

@@ -193,6 +193,20 @@ OPTIONS: tuple[Option, ...] = (
         ),
     ),
     Option(
+        "impacted_package_imports",
+        "--impacted-package-imports",
+        Kind.FLAG,
+        "Follow dependencies imported by enclosing package initializers, even when a test imports only a "
+        "submodule. Safer for initializer side effects, but package facades may select many more tests.",
+        default=False,
+        cli=Cli(
+            "package-imports",
+            "package_imports",
+            "Follow dependencies executed by enclosing package initializers.",
+            default=False,
+        ),
+    ),
+    Option(
         "impacted_ignore_type_checking_imports",
         "--impacted-ignore-type-checking-imports",
         Kind.FLAG,

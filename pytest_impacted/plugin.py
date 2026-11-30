@@ -282,6 +282,7 @@ def _analyse(session: pytest.Session, config: Config) -> list[str] | None:
             pythonpath=_pythonpath(config),
             ignore_type_checking_imports=bool(get_option("impacted_ignore_type_checking_imports")),
             backend=get_option("impacted_backend") or "auto",
+            package_imports=bool(get_option("impacted_package_imports")),
         )
     except _git().GitError as err:  # validate_config asked first; git may still refuse later (a ref deleted since)
         # Under pytest-xdist the controller's _handoff warns of it and each worker raises it again: rare enough,

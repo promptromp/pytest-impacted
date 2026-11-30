@@ -142,11 +142,16 @@ through the app; otherwise it is test code, followed.
 
 **A changed `__init__.py` changes every module in its package** (`graph.package_members`, added to
 `impacted_modules` by `api.py` *after* enrichment, so extension nodes count): importing `app.core.x` runs
-`app/__init__.py` and `app/core/__init__.py` but names neither. A rule on the *changed file*, never
+`app/__init__.py` and `app/core/__init__.py` but names neither. By default a rule on the *changed file*, never
 package-to-module edges, which would make every importer of `app.*` depend on everything `app/__init__.py` imports
 (near-full runs). Members are found by path and by name (a symlinked-in or extension-generated module lives
 elsewhere), deleted and added `__init__.py` files included. Only string nodes with a `path`: extensions may add any
 hashable node, and read every impacted module's `path`.
+The explicit `--impacted-package-imports` / `impacted_package_imports` opt-in pays that conservative cost:
+`_parse_project` discovers enclosing initializers with the same linker and parses their imports, and graph
+construction links submodules to those initializers. These are `runs_init` reach-only edges so implicit package
+loading never reclassifies a test helper as application code (which could narrow conftest selection). The graph
+cache includes the flag; no analysis imports application modules.
 A *missing* module's importer (`try: import app.core.fast`) must be *reached*, never changed (a changed conftest
 selects its whole directory, bypassing `--impacted-conftest-imports`), and not through a graph edge from the
 package (any edit `app/__init__.py` imports would then reach it: a facade). So `link_changed_files` links only the
