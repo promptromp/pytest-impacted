@@ -56,6 +56,7 @@ def _cached_build_dep_tree(
     pythonpath: tuple[str, ...] = (),
     ignore_type_checking_imports: bool = False,
     backend: str = "auto",
+    package_imports: bool = False,
 ) -> nx.DiGraph:
     """Cached graph construction, keyed on the canonical *root*, the resolved *pythonpath* and the options.
 
@@ -71,6 +72,7 @@ def _cached_build_dep_tree(
         pythonpath=pythonpath,
         ignore_type_checking_imports=ignore_type_checking_imports,
         backend=backend,
+        package_imports=package_imports,
     )
 
 
@@ -81,6 +83,7 @@ def cached_build_dep_tree(
     pythonpath: str | Path | Iterable[str | Path] = (),
     ignore_type_checking_imports: bool = False,
     backend: str | None = "auto",
+    package_imports: bool = False,
 ) -> nx.DiGraph:
     """Cached version of build_dep_tree to avoid redundant graph construction.
 
@@ -108,7 +111,13 @@ def cached_build_dep_tree(
     # above it, once each): two spellings of one entry, or one elsewhere, change nothing, so they share one.
     entries = tuple(str(entry) for entry in pythonpath_roots(pythonpath, root))
     return _cached_build_dep_tree(
-        ns_module, tests_package, root, entries, bool(ignore_type_checking_imports), backend or "auto"
+        ns_module,
+        tests_package,
+        root,
+        entries,
+        bool(ignore_type_checking_imports),
+        backend or "auto",
+        bool(package_imports),
     )
 
 

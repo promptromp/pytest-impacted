@@ -181,6 +181,7 @@ def get_impacted_tests(
     pythonpath: str | Path | Sequence[str | Path] = (),
     ignore_type_checking_imports: bool = False,
     backend: str | None = "auto",
+    package_imports: bool = False,
 ) -> list[str] | None:
     """Get the list of impacted tests based on the git state and static analysis.
 
@@ -202,7 +203,9 @@ def get_impacted_tests(
     see :mod:`~pytest_impacted.backends`): the same imports either way. ``ignore_type_checking_imports``
     leaves application code's type-only imports out of the graph: those under ``if TYPE_CHECKING:`` whose
     names only annotations use (see :mod:`pytest_impacted.type_only`); test code and package ``__init__.py``
-    files keep theirs. It shapes the graph, not the pipeline, so it holds with an explicit ``strategy`` too.
+    files keep theirs. With ``package_imports``, dependencies loaded by enclosing package initializers
+    reach their submodules too; this is conservative but can broaden selection substantially for eager facades.
+    Both options shape the graph, not the pipeline, so they hold with an explicit ``strategy`` too.
 
     Returns ``None`` when nothing is impacted, and raises
     :class:`~pytest_impacted.git.GitUnavailableError` when that cannot be known
@@ -268,6 +271,7 @@ def get_impacted_tests(
         pythonpath=pythonpath,
         ignore_type_checking_imports=ignore_type_checking_imports,
         backend=backend,
+        package_imports=package_imports,
     )
     dep_tree = run_copy(cached)
 

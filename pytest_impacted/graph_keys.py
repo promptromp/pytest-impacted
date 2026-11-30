@@ -34,7 +34,7 @@ class Edge:
     #: The import goes through pytest's rootless test basedirs (which file it means depends on collection order).
     #: Only reaches.
     BASEDIR: Final = "basedir"
-    #: A changed ``__init__.py`` to an importer of a missing name inside its package (a run's copy). Only reaches.
+    #: A changed initializer to an importer of a missing name, or an implicit initializer import (opt-in). Only reaches.
     RUNS_INIT: Final = "runs_init"
 
     ALL: Final = (ASSUMED_ROOT, BASEDIR, RUNS_INIT)
@@ -55,7 +55,7 @@ class Graph:
     ASSUMED_ROOTS: Final = "assumed_roots"
     #: True when some edge is flagged :attr:`Edge.BASEDIR`.
     BASEDIR_EDGES: Final = "basedir_edges"
-    #: True when some edge is flagged :attr:`Edge.RUNS_INIT` (on a run's copy).
+    #: True when some edge is flagged :attr:`Edge.RUNS_INIT`.
     RUNS_INIT: Final = "runs_init"
 
     ALL: Final = (ALIASES, UNRESOLVED, IMPORT_ROOTS, ROOTLESS_TEST_DIRS, ASSUMED_ROOTS, BASEDIR_EDGES, RUNS_INIT)
