@@ -9,6 +9,7 @@ from click.testing import CliRunner
 from pytest_impacted.api import get_impacted_tests
 from pytest_impacted.cli import impacted_tests_cli
 from pytest_impacted.graph import resolve_impacted_tests
+from pytest_impacted.graph_keys import Edge, Graph, only_reaches
 from pytest_impacted.modes import GitMode
 from pytest_impacted.strategies import cached_build_dep_tree
 
@@ -149,3 +150,35 @@ def test_conservative_selection_does_not_reuse_the_default_cached_graph(make_git
     assert resolve_impacted_tests(["app.subject"], default) == []
     selected = resolve_impacted_tests(["app.subject"], conservative)
     assert {Path(conservative.nodes[node]["path"]).name for node in selected} == {"test_value.py"}
+
+
+def test_initializer_edges_only_reach(make_git_project):
+    tree = cached_build_dep_tree("app", "suite", make_git_project(FILES, INI).path, package_imports=True)
+
+    # Importing app.child runs app/__init__.py: the dependency edge from it reaches, but never places.
+    assert tree.graph[Graph.RUNS_INIT]
+    assert tree.edges["app", "app.child"][Edge.RUNS_INIT]
+    assert only_reaches(tree.edges["app", "app.child"])
+
+
+@pytest.mark.parametrize("option", [[], ["--impacted-package-imports"]], ids=["default", "package imports"])
+def test_an_initializer_importing_a_test_helper_keeps_the_conftest_rule(make_git_project, option):
+    # testing/helpers.py is test code: a conftest imports it, so an edit selects every test beneath that conftest.
+    # The ancestor app/__init__.py importing it too must not make it application code (whose conftest rule is
+    # opt-in): with the option, every test selected without it is still selected.
+    files = {
+        "app/__init__.py": "import testing.helpers\n",
+        "app/nested/__init__.py": "",
+        "app/nested/child.py": "X = 1\n",
+        "testing/__init__.py": "",
+        "testing/helpers.py": "H = 1\n",
+        "suite/conftest.py": "import testing.helpers\n",
+        "suite/test_child.py": "from app.nested.child import X\ndef test_child(): assert X\n",
+        "suite/test_other.py": "def test_other(): assert True\n",
+    }
+    project = make_git_project(files, INI.replace("impacted_module = app", "impacted_module = app/nested"))
+    (project.path / "testing/helpers.py").write_text("H = 2\n")
+
+    result = project.runpytest_subprocess("--impacted", *option)
+
+    result.assert_outcomes(passed=2)

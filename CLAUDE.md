@@ -13,8 +13,8 @@ Separately, changes to dependency and test-config files (`uv.lock`, `requirement
 
 The philosophy is to **err on the side of caution**: false positives (running a test
 that did not need to run) are preferred over false negatives. Exceptions are deliberate,
-documented and opt-back-in-able — chiefly `--impacted-conftest-imports` (below); never
-add a new one silently. `--impacted-ignore-type-checking-imports` (off by default) is one rule, `type_only.py`
+documented and opt-back-in-able — chiefly `--impacted-conftest-imports` and `--impacted-package-imports` (below);
+never add a new one silently. `--impacted-ignore-type-checking-imports` (off by default) is one rule, `type_only.py`
 (mirrored in `rust/src/type_only.rs`): an import under `if TYPE_CHECKING:` is left out only when the module uses
 every name it binds, and only in annotations or another such block; a name used at runtime, in a string the code
 reads, or never used keeps it. All test code keeps it too (`def test_x(user: "User")`, `user` from a conftest,
