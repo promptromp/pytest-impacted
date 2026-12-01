@@ -245,6 +245,16 @@ pytest --impacted --impacted-module=my_package --no-impacted-dep-files
 !!! tip
     This is especially useful in CI where dependency version bumps (e.g. updating `uv.lock`) don't change any `.py` files but could still break tests due to changed third-party behavior.
 
+In a monorepo, set `impacted_invalidation_scope = "project"` (or
+`--impacted-invalidation-scope=project`) to limit dependency-name matching and
+relative invalidation globs to the pytest rootdir. The default, `repository`,
+keeps matching sibling projects' files too. This does not change Python import
+analysis or `--impacted-map`. The pytest configuration actually loaded still
+invalidates every test, even when it is outside the rootdir. Shared external
+resources can be named explicitly with an absolute glob or a glob beginning
+with `../`, resolved from the rootdir, such as `../shared/**/*.json`.
+The `impacted-tests` CLI reads the same setting and exposes `--invalidation-scope`.
+
 ### InvalidationFileImpactStrategy
 
 Static import analysis cannot see that a test depends on a JSON fixture, a SQL schema, or a YAML config. This strategy is the user-extensible counterpart to the built-in dependency-file list: any changed file matching one of your `--impacted-invalidate-all` globs marks **all** tests as impacted, exactly as a `pyproject.toml` change does. It is only added to the pipeline when at least one pattern is configured.
@@ -382,6 +392,7 @@ impacted-tests --module=my_package --tests-dir=tests --git-mode=branch --base-br
 | `--tests-dir` | `None` | Directory containing test files outside the namespace module |
 | `--verbose` | `false` | Verbose output (written to stderr, so it will not pollute the piped test list) |
 | `--no-dep-files` / `--dep-files` | `false` | Disable dependency and test-config file change detection |
+| `--invalidation-scope` | `repository` | Limit dependency names and relative invalidation globs to `repository` or `project` |
 | `--invalidate-all` | `[]` | Glob for files that, when changed, mark all tests as impacted (repeatable) |
 | `--map` | `[]` | `GLOB=PATH`: a changed file matching `GLOB` counts as a change to `PATH` (repeatable) |
 | `--conftest-imports` / `--no-conftest-imports` | `false` | Also mark every test beneath a `conftest.py` that imports changed application code as impacted |
@@ -452,6 +463,7 @@ The plugin validates configuration early and provides helpful error messages:
 | `--impacted-no-merge-base` | `false` | In branch mode, diff against the base branch's tip instead of the fork point |
 | `--impacted-tests-dir` | `None` | Directory containing tests outside the package |
 | `--no-impacted-dep-files` | `false` | Disable dependency and test-config file change detection |
+| `--impacted-invalidation-scope` | `repository` | Limit dependency names and relative invalidation globs to `repository` or `project` |
 | `--impacted-invalidate-all` | `[]` | Glob for files that, when changed, mark all tests as impacted (repeatable) |
 | `--impacted-map` | `[]` | `GLOB=PATH`: a changed file matching `GLOB` counts as a change to `PATH`, a file or directory (repeatable; [details](#mapping-files-to-the-code-they-belong-to)) |
 | `--impacted-conftest-imports` | `false` | Also mark every test beneath a `conftest.py` that imports changed application code as impacted ([details](#conftestimportimpactstrategy-opt-in)) |

@@ -206,3 +206,55 @@ def test_without_a_loaded_config_only_names_match(session):
 def test_requirements_txt_survives_custom_glob_patterns():
     """Callers replacing the globs keep the exact names, requirements.txt included."""
     assert matches_dependency_file("requirements.txt", glob_patterns=("deps/*.txt",))
+
+
+@pytest.mark.parametrize("changed", ["../client/uv.lock", "../client/pyproject.toml", "../tools/requirements.txt"])
+def test_project_scope_ignores_other_packages(tmp_path, changed):
+    graph = nx.DiGraph()
+    graph.add_nodes_from(GRAPH)
+    strategy = DependencyFileImpactStrategy(scope="project")
+
+    assert strategy.find_impacted_tests([changed], [], "pkg", root_dir=tmp_path, dep_tree=graph) == []
+    absolute = str(tmp_path / changed)
+    assert strategy.find_impacted_tests([absolute], [], "pkg", root_dir=tmp_path, dep_tree=graph) == []
+
+
+@pytest.mark.parametrize("changed", ["uv.lock", "pyproject.toml", "requirements/dev.txt", "pytest.ini"])
+def test_project_scope_keeps_own_dependencies(tmp_path, changed):
+    graph = nx.DiGraph()
+    graph.add_nodes_from(GRAPH)
+    strategy = DependencyFileImpactStrategy(scope="project")
+
+    assert strategy.find_impacted_tests([changed], [], "pkg", root_dir=tmp_path, dep_tree=graph) == EVERY_TEST
+    assert (
+        strategy.find_impacted_tests([str(tmp_path / changed)], [], "pkg", root_dir=tmp_path, dep_tree=graph)
+        == EVERY_TEST
+    )
+
+
+def test_project_scope_keeps_loaded_ancestor_config(tmp_path):
+    graph = nx.DiGraph()
+    graph.add_nodes_from(GRAPH)
+    config = tmp_path / "pytest.ini"
+    strategy = DependencyFileImpactStrategy(scope="project", config_file=config)
+
+    assert (
+        strategy.find_impacted_tests([str(config)], [], "pkg", root_dir=tmp_path / "backend", dep_tree=graph)
+        == EVERY_TEST
+    )
+
+
+def test_repository_scope_keeps_sibling_dependency_matching(tmp_path):
+    graph = nx.DiGraph()
+    graph.add_nodes_from(GRAPH)
+
+    assert (
+        DependencyFileImpactStrategy().find_impacted_tests(
+            [str(tmp_path.parent / "client/uv.lock")],
+            [],
+            "pkg",
+            root_dir=tmp_path,
+            dep_tree=graph,
+        )
+        == EVERY_TEST
+    )
