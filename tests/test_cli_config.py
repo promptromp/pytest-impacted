@@ -69,6 +69,7 @@ impacted_git_mode = branch
 impacted_base_branch = develop
 impacted_no_merge_base = true
 no_impacted_dep_files = yes
+impacted_invalidation_scope = project
 impacted_invalidate_all = *.json 'my dir/*.yaml'
 impacted_conftest_imports = 1
 impacted_ignore_type_checking_imports = true
@@ -102,6 +103,7 @@ def test_every_setting_is_read(calls, tmp_path):
     assert build.call_args.kwargs == {
         "watch_dep_files": False,
         "invalidate_all_patterns": ["*.json", "my dir/*.yaml"],
+        "invalidation_scope": "project",
         "conftest_imports": True,
         "disabled": ["slow-ext"],
         "ext_config": {},

@@ -39,6 +39,7 @@ CLI_OPTION_DESTS = {
     "impacted_tests_dir",
     "no_impacted_dep_files",
     "impacted_invalidate_all",
+    "impacted_invalidation_scope",
     "impacted_map",
     "impacted_conftest_imports",
     "impacted_package_imports",

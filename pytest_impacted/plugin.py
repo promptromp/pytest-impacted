@@ -270,6 +270,7 @@ def _analyse(session: pytest.Session, config: Config) -> list[str] | None:
     strategy = _api().build_strategy_with_extensions(
         watch_dep_files=not get_option("no_impacted_dep_files"),
         invalidate_all_patterns=get_option("impacted_invalidate_all") or [],
+        invalidation_scope=get_option("impacted_invalidation_scope"),
         conftest_imports=get_option("impacted_conftest_imports"),
         disabled=get_option("impacted_disable_ext") or [],
         ext_config=_collect_ext_config(config),

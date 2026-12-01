@@ -185,6 +185,7 @@ def _run(
     verbose,
     no_dep_files,
     invalidate_all,
+    invalidation_scope,
     file_map,
     conftest_imports,
     package_imports,
@@ -198,6 +199,7 @@ def _run(
     click.secho(f"  base-branch: {base_branch}", fg="blue", bold=True, err=True)
     click.secho(f"  git-mode: {git_mode}", fg="blue", bold=True, err=True)
     click.secho(f"  module: {module}", fg="blue", bold=True, err=True)
+    click.secho(f"  invalidation-scope: {invalidation_scope}", fg="blue", bold=True, err=True)
     click.secho(f"  root-dir: {root_dir}", fg="blue", bold=True, err=True)
     click.secho(f"  tests-dir: {tests_dir}", fg="blue", bold=True, err=True)
     click.secho(f"  no-dep-files: {no_dep_files}", fg="blue", bold=True, err=True)
@@ -251,6 +253,7 @@ def _run(
         strategy = build_strategy_with_extensions(
             watch_dep_files=not no_dep_files,
             invalidate_all_patterns=invalidate_all,
+            invalidation_scope=invalidation_scope,
             conftest_imports=conftest_imports,
             disabled=disable_ext,
             ext_config=ext_kwargs,

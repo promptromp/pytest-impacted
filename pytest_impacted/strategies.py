@@ -35,6 +35,7 @@ from pytest_impacted.graph import (
     resolve_impacted_tests,
 )
 from pytest_impacted.graph_keys import Graph, Node, may_hold_reach_only_edges, only_reaches
+from pytest_impacted.modes import InvalidationScope
 from pytest_impacted.parsing import is_conftest_module, normalize_path
 from pytest_impacted.traversal import (
     canonical_root,
@@ -607,6 +608,23 @@ def _changes_by_role(
     return [module for module in impacted_modules if module in dep_tree and is_application_code(module) == application]
 
 
+def _inside_project(file: str, root_dir: Path | None) -> bool:
+    """Lexical containment also keeps a project-owned symlink when its target is outside."""
+    root = canonical_root(root_dir or Path.cwd())
+    return Path(os.path.abspath(root / file)).is_relative_to(root)
+
+
+def _explicit_invalidation_match(file: str, patterns: Sequence[str], root_dir: Path | None) -> bool:
+    """Only explicit absolute or ../ globs cross the project boundary in project scope."""
+    root = canonical_root(root_dir or Path.cwd())
+    explicit = [
+        os.path.normpath(root / pattern).replace(os.sep, "/")
+        for pattern in patterns
+        if Path(pattern).is_absolute() or pattern.startswith("../")
+    ]
+    return matches_any_glob(os.path.abspath(root / file).replace(os.sep, "/"), explicit)
+
+
 class DependencyFileImpactStrategy(ImpactStrategy):
     """Strategy that triggers all tests when dependency or test-config files change.
 
@@ -622,8 +640,11 @@ class DependencyFileImpactStrategy(ImpactStrategy):
         patterns: tuple[str, ...] = DEFAULT_DEPENDENCY_FILE_PATTERNS,
         glob_patterns: tuple[str, ...] = DEFAULT_DEPENDENCY_GLOB_PATTERNS,
         config_file: Path | None = None,
+        *,
+        scope: str = "repository",
     ):
         """*config_file* is the one the ``impacted-tests`` CLI read, which has no pytest session."""
+        self.scope = InvalidationScope(scope)
         self.patterns = patterns
         self.glob_patterns = glob_patterns
         self.config_file = real_path(config_file) if config_file else None
@@ -644,7 +665,10 @@ class DependencyFileImpactStrategy(ImpactStrategy):
         dep_files = [
             f
             for f in changed_files
-            if matches_dependency_file(f, self.patterns, self.glob_patterns)
+            if (
+                (self.scope == InvalidationScope.REPOSITORY or _inside_project(f, root_dir))
+                and matches_dependency_file(f, self.patterns, self.glob_patterns)
+            )
             # File name first: resolving every changed path would stat each one.
             or (
                 loaded_config is not None
@@ -674,7 +698,8 @@ class InvalidationFileImpactStrategy(ImpactStrategy):
     ``impacted-tests`` CLI.
     """
 
-    def __init__(self, patterns: Sequence[str] = ()):
+    def __init__(self, patterns: Sequence[str] = (), *, scope: str = "repository"):
+        self.scope = InvalidationScope(scope)
         self.patterns = parse_invalidation_patterns(patterns)
 
     def find_impacted_tests(
@@ -689,7 +714,18 @@ class InvalidationFileImpactStrategy(ImpactStrategy):
         dep_tree: nx.DiGraph,
     ) -> list[str]:
         """Return all test modules if any changed file matches a configured pattern."""
-        hits = [f for f in changed_files if matches_any_glob(f, self.patterns)]
+        hits = [
+            f
+            for f in changed_files
+            if (
+                matches_any_glob(f, self.patterns)
+                if self.scope == InvalidationScope.REPOSITORY
+                else (
+                    (_inside_project(f, root_dir) and matches_any_glob(f, self.patterns))
+                    or _explicit_invalidation_match(f, self.patterns, root_dir)
+                )
+            )
+        ]
         if not hits:
             return []
 
@@ -702,6 +738,7 @@ def get_default_strategies(
     *,
     watch_dep_files: bool = True,
     invalidate_all_patterns: Sequence[str] = (),
+    invalidation_scope: str = "repository",
     conftest_imports: bool = False,
     config_file: Path | None = None,
 ) -> list[ImpactStrategy]:
@@ -716,6 +753,7 @@ def get_default_strategies(
         invalidate_all_patterns: Globs for :class:`InvalidationFileImpactStrategy`,
             whose matches impact every test. The strategy is only added to the
             pipeline when at least one pattern is given.
+        invalidation_scope: "project" limits dependency names and relative invalidation globs to rootdir.
         conftest_imports: Let :class:`ConftestImportImpactStrategy` select, so a
             conftest importing changed *application* code impacts every test beneath
             it too (one importing changed test code always does). Without it, the
@@ -729,9 +767,9 @@ def get_default_strategies(
         ConftestImportImpactStrategy(report_only=not conftest_imports),
     ]
     if watch_dep_files:
-        strategies.append(DependencyFileImpactStrategy(config_file=config_file))
+        strategies.append(DependencyFileImpactStrategy(config_file=config_file, scope=invalidation_scope))
     if invalidate_all_patterns:
-        strategies.append(InvalidationFileImpactStrategy(invalidate_all_patterns))
+        strategies.append(InvalidationFileImpactStrategy(invalidate_all_patterns, scope=invalidation_scope))
     return strategies
 
 
