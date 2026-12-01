@@ -268,7 +268,10 @@ always run, even when nothing is impacted: from non-Python files (`--doctest-glo
 tests in a file the walks do not name as a test module (a `python_files` pattern, a non-identifier directory):
 `plugin._unjudged_items` judges an item only when its file is one of `_known_tests` (discovery, no parsing), which
 the controller hands pytest-xdist workers with the impacted files. The two Python kinds are counted together, on one
-summary line (via `workeroutput`).
+summary line (via `workeroutput`). Items marked `impacted_always` (`plugin.ALWAYS_RUN`) always run too: the user's
+word for dependencies no import shows, readable only after collection, so no strategy (xdist analyses on the
+controller, which collects nothing) and not the CLI. It is registered on every run, not only under `--impacted`, for
+`--strict-markers`; test that in a subprocess, as pytest remembers marker names for the whole process.
 
 **Unselected items are deselected, unless `--impacted-unimpacted=skip`.** A run emptied by this plugin's
 deselection turns pytest's exit 5 into 0 in `pytest_sessionfinish` (a docs-only commit must pass, as must a shard

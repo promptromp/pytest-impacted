@@ -59,6 +59,8 @@ _validation = _lazily("pytest_impacted.validation")
 
 
 NOT_IMPACTED = "not impacted by the changes"
+# The marker of a test that runs whatever the changes impact: its dependencies are ones no import shows.
+ALWAYS_RUN = "impacted_always"
 # Where a pytest-xdist worker reports its deselection to the controller, and the tests no analysis judged.
 _WORKER_OUTPUT_KEY = "pytest_impacted_deselected"
 _WORKER_UNJUDGED_KEY = "pytest_impacted_unjudged"
@@ -144,11 +146,15 @@ def pytest_configure(config: Config):
 
     """
     validate_config(config)
-    config.addinivalue_line("markers", "impacted_always: run even when dependency analysis selects nothing")
 
     config.addinivalue_line(
         "markers",
         "impacted(state): mark test as impacted by the state of the git repository",
+    )
+    # On every run, not only under --impacted: a test using it must pass --strict-markers either way.
+    config.addinivalue_line(
+        "markers",
+        f"{ALWAYS_RUN}: run this test under --impacted even when the changes do not impact it",
     )
 
 
@@ -389,14 +395,15 @@ def pytest_collection_modifyitems(session, config, items):
     real_root = _traversal().real_path(root_dir)
     unjudged = _unjudged_items(items, _analysed_dirs(config), real_root, {real_root / test for test in known})
     config.stash[_UNJUDGED_ITEMS] = unjudged
-    impacted_items = _impacted_items(items, impacted_tests, root_dir) | unjudged
+    always = {item for item in items if item.get_closest_marker(ALWAYS_RUN) is not None}
+    impacted_items = _impacted_items(items, impacted_tests, root_dir) | unjudged | always
     # A worker analysing for itself skips: another may judge differently, and xdist stops a
     # run whose workers collect different tests, not one whose skips differ.
     analysed_alone = workerinput is not None and not handed_on
     skip = get_option("impacted_unimpacted") == Unimpacted.SKIP or analysed_alone
     unimpacted: set[pytest.Item] = set()
     for item in items:
-        if item in impacted_items or item.get_closest_marker("impacted_always") is not None:
+        if item in impacted_items:
             item.add_marker(pytest.mark.impacted)
         elif skip:
             item.add_marker(pytest.mark.skip(reason=NOT_IMPACTED))
