@@ -275,6 +275,8 @@ Or in `pyproject.toml`:
 ```toml
 [tool.pytest.ini_options]
 impacted_invalidate_all = ["*.json", "my_package/config/*.yaml"]
+# Optional in monorepos: sibling projects do not invalidate this project.
+impacted_invalidation_scope = "project"
 ```
 
 Patterns are matched against each changed file's path as reported to the strategies — rootdir-relative for files inside the pytest rootdir, absolute for files elsewhere in the repository — anchored at the end of the path (Python's `PurePath.match` semantics, with a recursive `**`):
