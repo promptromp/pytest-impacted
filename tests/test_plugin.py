@@ -33,6 +33,7 @@ from .git_helpers import isolated_git_env
 CLI_OPTION_DESTS = {
     "impacted",
     "impacted_module",
+    "impacted_early_collection",
     "impacted_git_mode",
     "impacted_base_branch",
     "impacted_no_merge_base",

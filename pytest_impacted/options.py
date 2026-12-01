@@ -75,6 +75,13 @@ OPTIONS: tuple[Option, ...] = (
         in_header=False,
     ),
     Option(
+        "impacted_early_collection",
+        "--impacted-early-collection",
+        Kind.FLAG,
+        "Avoid expanding known unimpacted Python test functions when collection can safely be shortened.",
+        default=False,
+    ),
+    Option(
         "impacted_module",
         "--impacted-module",
         Kind.VALUE,

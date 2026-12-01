@@ -36,6 +36,40 @@ A test whose dependencies no import shows, such as a check that scans source fil
 
 The tests the plugin keeps (those the analysis selects, and those that always run, as above) carry the `impacted` marker, for plugins and reports to read. Do not filter on it with `-m`: when the plugin runs every test instead (git cannot run, the analysis failed), no test carries it, so `-m impacted` would leave nothing to run; and the tests not impacted are deselected anyway.
 
+### Early collection
+
+Enable `--impacted-early-collection` alongside `--impacted`, or set
+`impacted_early_collection = true` in pytest configuration. It reuses the same
+analysis and xdist handoff, but omits known-unaffected Python functions before
+pytest expands their parameters into items. The existing late filter still
+selects the collected items. A separate summary counts **functions not expanded**;
+it is not a count of parametrized test cases.
+
+This is deliberately narrower than ignoring whole files: modules still import,
+so import errors and dynamically inherited test definitions remain visible. It
+cannot remove the time spent importing the suite. It also avoids errors and side
+effects produced solely by expanding excluded functions' parameter IDs.
+
+The normal collection path is retained for:
+
+- `impacted_always` on functions, classes, modules or individual parameters;
+- parametrized fixtures (including autouse/transitive fixtures), parameter
+  generators, wrapped/BDD functions, async functions and custom collectors;
+- custom generation or item-modification hooks, apart from the supported pytest,
+  xdist, Hypothesis and pytest-asyncio hooks;
+- `-k`, `-m`, explicit node IDs, `--lf`, `--pyargs`, `--doctest-modules`, skip mode,
+  and `empty_parameter_set_mark = fail_at_collect`;
+- strategy extensions, unavailable analysis, or xdist workers without a shared
+  controller result.
+
+This option assumes collection configuration and plugin registration are stable
+while tests are collected. A test module or a later conftest that installs a new
+collection hook can invalidate earlier decisions: leave the option off for such
+suites. Compare selected node IDs with and without the option before adopting it
+with other plugins. No universal speedup is promised; savings depend on how much
+unaffected item construction the suite performs.
+
+
 ## Git Modes
 
 ### Unstaged Mode (default)

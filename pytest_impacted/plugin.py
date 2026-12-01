@@ -1,4 +1,5 @@
 import importlib
+import inspect
 import os
 import re
 import sys
@@ -7,10 +8,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from types import ModuleType
+from types import FunctionType, ModuleType
 from typing import Any
 
 import pytest
+from _pytest.mark.structures import ParameterSet
 from pytest import Config, DoctestItem, ExitCode, Parser, StashKey, UsageError
 
 from pytest_impacted import _rust
@@ -64,6 +66,7 @@ ALWAYS_RUN = "impacted_always"
 # Where a pytest-xdist worker reports its deselection to the controller, and the tests no analysis judged.
 _WORKER_OUTPUT_KEY = "pytest_impacted_deselected"
 _WORKER_UNJUDGED_KEY = "pytest_impacted_unjudged"
+_WORKER_UNCOLLECTED_KEY = "pytest_impacted_uncollected"
 # Where the controller hands each pytest-xdist worker its analysis: the impacted test files, and the test files the
 # walks name (any other a worker collects is no analysis's to judge).
 _WORKER_INPUT_KEY = "pytest_impacted_tests"
@@ -74,6 +77,8 @@ _WORKER_KNOWN_KEY = "pytest_impacted_known_tests"
 _DESELECTION = StashKey[int]()
 _UNJUDGED = StashKey[int]()
 _SESSION = StashKey[pytest.Session]()
+_UNCOLLECTED = StashKey[int]()
+_EARLY_HOOKS_SUPPORTED = StashKey[bool]()
 
 
 @dataclass(frozen=True)
@@ -86,6 +91,8 @@ class _Handoff:
 
 # The controller's handoff, or None for none: each worker then analyses for itself.
 _HANDOFF = StashKey[_Handoff | None]()
+_EARLY_ANALYSIS = StashKey[_Handoff | None]()
+_EARLY_UNIMPACTED = StashKey[frozenset[Path]]()
 # The items this plugin judged not impacted, for pytest_deselect_unimpacted to deselect, and those no analysis
 # judged (see _unjudged_items), for it to count once -k and -m have filtered.
 _UNIMPACTED_ITEMS = StashKey[set[pytest.Item]]()
@@ -203,6 +210,14 @@ def pytest_sessionstart(session: pytest.Session) -> None:
     session.config.stash[_SESSION] = session
 
 
+def pytest_collectstart(collector):
+    """Reset early selection when a session collects again."""
+    if isinstance(collector, pytest.Session):
+        for key in (_EARLY_ANALYSIS, _EARLY_UNIMPACTED, _UNCOLLECTED):
+            if key in collector.config.stash:
+                del collector.config.stash[key]
+
+
 @pytest.hookimpl(optionalhook=True)
 def pytest_configure_node(node) -> None:
     """pytest-xdist hook, on the controller: analyse once, and hand every worker the result.
@@ -248,6 +263,144 @@ def _handoff(session: pytest.Session, config: Config) -> _Handoff | None:
             session,
         )
         return None
+
+
+def _early_unimpacted(config: Config) -> frozenset[Path]:
+    """Reuse one analysis, leaving selection-sensitive runs on the existing late path."""
+    if _EARLY_UNIMPACTED in config.stash:
+        return config.stash[_EARLY_UNIMPACTED]
+    config.stash[_EARLY_UNIMPACTED] = frozenset()
+    get_option = partial(get_option_from_config, config)
+    if (
+        not get_option("impacted")
+        or not get_option("impacted_early_collection")
+        or get_option("impacted_unimpacted") != Unimpacted.DESELECT
+        or config.getoption("keyword", default="")
+        or config.getoption("markexpr", default="")
+        or config.getoption("doctestmodules", default=False)
+        or config.getoption("lf", default=False)
+        or config.getoption("pyargs", default=False)
+        or any("::" in argument for argument in config.args)
+    ):
+        return frozenset()
+    workerinput = getattr(config, "workerinput", None)
+    handoff: _Handoff | None
+    if workerinput is not None:
+        if _WORKER_INPUT_KEY not in workerinput:
+            return frozenset()
+        handoff = _Handoff(workerinput[_WORKER_INPUT_KEY], workerinput[_WORKER_KNOWN_KEY])
+    else:
+        session = config.stash.get(_SESSION, None)
+        if session is None:
+            return frozenset()
+        handoff = _handoff(session, config)
+    config.stash[_EARLY_ANALYSIS] = handoff
+    if handoff is not None and handoff.tests is not None:
+        real_path = _traversal().real_path
+        impacted = {real_path(config.rootpath / path) for path in handoff.tests}
+        known = {real_path(config.rootpath / path) for path in handoff.known}
+        config.stash[_EARLY_UNIMPACTED] = frozenset(known - impacted)
+    return config.stash[_EARLY_UNIMPACTED]
+
+
+def _needs_expansion(collector, obj) -> bool:
+    """Keep runtime safety marks, opaque parameters, and parametrized fixtures.
+
+    Never iterate a generator to look for marks: pytest must consume it once.
+    Fixture parameters and custom generation may attach marks only to generated
+    items, so the late filter must see those items.
+    """
+    own = getattr(obj, "pytestmark", [])
+    marks = [*(own if isinstance(own, list) else [own]), *collector.iter_markers()]
+    for mark in marks:
+        if mark.name == ALWAYS_RUN:
+            return True
+        if mark.name == "parametrize":
+            values = mark.args[1] if len(mark.args) > 1 else mark.kwargs.get("argvalues")
+            if not isinstance(values, (list, tuple, range)):
+                return True
+            if any(isinstance(value, ParameterSet) and value.marks for value in values):
+                return True
+    # The closure includes autouse and transitively requested fixtures. A marked
+    # pytest.param there can retain a test with no impacted imports of its own.
+    info = collector.session._fixturemanager.getfixtureinfo(collector, obj, getattr(collector, "cls", None))
+    return any(
+        definition.params is not None for definitions in info.name2fixturedefs.values() for definition in definitions
+    )
+
+
+def _standard_collection_hooks(collector) -> bool:
+    """Inspect a collector once: constructing scoped hook proxies is expensive.
+
+    Collection configuration/plugin registration must remain stable, as documented
+    for this opt-in. Each module/class has its own stash, preserving conftest scope.
+    """
+    hooks = collector.ihook
+    if any(
+        hook.function.__module__ not in (__name__, "_pytest.python", "_pytest.unittest")
+        and (hook.function.__module__, hook.function.__name__)
+        not in (
+            ("pytest_asyncio.plugin", "pytest_pycollect_makeitem_convert_async_functions_to_subclass"),
+            ("anyio.pytest_plugin", "pytest_pycollect_makeitem"),
+        )
+        for hook in hooks.pytest_pycollect_makeitem.get_hookimpls()
+    ):
+        return False
+    # A custom hook can add marks or generate tests based on the full inventory.
+    # Do not shrink its input. Recheck per collector for scoped conftest hooks.
+    for hook_name in ("pytest_generate_tests", "pytest_collection_modifyitems"):
+        if any(
+            hook.function.__module__ not in (__name__, "xdist.remote", "_hypothesis_pytestplugin")
+            and (hook.function.__module__, hook.function.__name__) != ("pytest_asyncio.plugin", "pytest_generate_tests")
+            and (hook.function.__module__, hook.function.__qualname__)
+            != ("__channelexec__", "WorkerInteractor.pytest_collection_modifyitems")
+            and not hook.function.__module__.startswith("_pytest.")
+            for hook in getattr(hooks, hook_name).get_hookimpls()
+        ):
+            return False
+    return True
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_pycollect_makeitem(collector, name, obj):
+    """Avoid item expansion only where standard pytest collection is understood."""
+    if not get_option_from_config(collector.config, "impacted_early_collection"):
+        return None
+    # Keep other plugins' collection semantics, including wrappers and custom classes.
+    if type(collector) not in (pytest.Module, pytest.Class) or not isinstance(obj, FunctionType):
+        return None
+    if _EARLY_HOOKS_SUPPORTED not in collector.stash:
+        collector.stash[_EARLY_HOOKS_SUPPORTED] = _standard_collection_hooks(collector)
+    if not collector.stash[_EARLY_HOOKS_SUPPORTED]:
+        return None
+    if (
+        not collector.istestfunction(obj, name)
+        or not getattr(obj, "__test__", True)
+        or hasattr(obj, "__wrapped__")
+        or inspect.iscoroutinefunction(obj)
+        or collector.config.getini("empty_parameter_set_mark") == "fail_at_collect"
+    ):
+        return None
+    module = collector.getparent(pytest.Module) if isinstance(collector, pytest.Class) else collector
+    if hasattr(collector.obj, "pytest_generate_tests") or hasattr(module.obj, "pytest_generate_tests"):
+        return None
+    unimpacted = _early_unimpacted(collector.config)
+    if not unimpacted:
+        return None
+    real_path = _traversal().real_path
+    path = real_path(collector.path)
+    # A dynamically imported inherited test may belong to an impacted defining module.
+    if path not in unimpacted or real_path(Path(obj.__code__.co_filename)) != path:
+        return None
+    if _needs_expansion(collector, obj):
+        return None
+    config = collector.config
+    analysis = config.stash[_EARLY_ANALYSIS]
+    location = os.path.relpath(obj.__code__.co_filename, config.rootpath)
+    if analysis is not None and _api().matches_impacted_tests(location, impacted_tests=analysis.tests or []):
+        return None
+    _report(config, _UNCOLLECTED, _WORKER_UNCOLLECTED_KEY, config.stash.get(_UNCOLLECTED, 0) + 1)
+    return []
 
 
 def _backend(ignore_type_checking_imports: bool, requested: str) -> str:
@@ -387,11 +540,14 @@ def pytest_collection_modifyitems(session, config, items):
     _report(config, _UNJUDGED, _WORKER_UNJUDGED_KEY, 0)
     workerinput = getattr(config, "workerinput", None)
     handed_on = workerinput is not None and _WORKER_INPUT_KEY in workerinput
-    impacted_tests = workerinput[_WORKER_INPUT_KEY] if handed_on else _analyse(session, config)
+    early = config.stash.get(_EARLY_ANALYSIS, None)
+    impacted_tests = (
+        workerinput[_WORKER_INPUT_KEY] if handed_on else early.tests if early is not None else _analyse(session, config)
+    )
     if impacted_tests is None:
         return
     root_dir = config.rootpath
-    known = workerinput[_WORKER_KNOWN_KEY] if handed_on else _known_tests(config)
+    known = workerinput[_WORKER_KNOWN_KEY] if handed_on else early.known if early is not None else _known_tests(config)
     real_root = _traversal().real_path(root_dir)
     unjudged = _unjudged_items(items, _analysed_dirs(config), real_root, {real_root / test for test in known})
     config.stash[_UNJUDGED_ITEMS] = unjudged
@@ -500,7 +656,11 @@ def pytest_testnodedown(node, error) -> None:
     names when they do not: ``--dist each`` allows it, and a crashed worker's replacement
     may collect what appeared since.
     """
-    for key, worker_key in ((_DESELECTION, _WORKER_OUTPUT_KEY), (_UNJUDGED, _WORKER_UNJUDGED_KEY)):
+    for key, worker_key in (
+        (_DESELECTION, _WORKER_OUTPUT_KEY),
+        (_UNJUDGED, _WORKER_UNJUDGED_KEY),
+        (_UNCOLLECTED, _WORKER_UNCOLLECTED_KEY),
+    ):
         reported = getattr(node, "workeroutput", {}).get(worker_key)
         if isinstance(reported, int):
             config = node.config
@@ -519,7 +679,9 @@ def pytest_sessionfinish(session: pytest.Session) -> None:
     status, and any may still set a failure of its own; the hooks' ``exitstatus``
     argument, and so pytest's own summary ("no tests ran"), stays pytest's 5.
     """
-    if session.exitstatus == ExitCode.NO_TESTS_COLLECTED and session.config.stash.get(_DESELECTION, 0):
+    if session.exitstatus == ExitCode.NO_TESTS_COLLECTED and (
+        session.config.stash.get(_DESELECTION, 0) or session.config.stash.get(_UNCOLLECTED, 0)
+    ):
         session.exitstatus = ExitCode.OK
 
 
@@ -528,6 +690,8 @@ def pytest_terminal_summary(terminalreporter, config: Config) -> None:
     ``-qq``, which asks for no more than pytest's own summary — and, when pytest left the report header out
     (``-q``, ``-qq``, ``--no-header``), the warnings it would have carried: why every test runs, say.
     """
+    if (uncollected := config.stash.get(_UNCOLLECTED, 0)) and config.get_verbosity() > -2:
+        terminalreporter.write_line(f"pytest-impacted: {uncollected} known unimpacted test functions not expanded")
     count = config.stash.get(_DESELECTION, 0)
     if count and config.get_verbosity() > -2:
         tests = "test" if count == 1 else "tests"

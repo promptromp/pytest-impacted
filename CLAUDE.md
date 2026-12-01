@@ -523,3 +523,11 @@ pip install maturin && cd rust && maturin develop --release
 
 Python 3.11+; CI matrix covers 3.11–3.14 against both the pure-Python and `fast`
 (Rust) backends.
+
+**Early collection** (`--impacted-early-collection`) prunes standard synchronous
+functions, never test modules. Runtime marks and inherited defining files matter;
+static file omission lost a failing inherited test. Keep marked parameter cases,
+parametrized fixtures and custom hooks on the late path. Unknown hooks are a
+reason to do less optimization, never to assume their behavior. The option
+requires stable collection configuration/plugin registration; do not claim it
+proves equivalence for arbitrary late-installed hooks.

@@ -37,6 +37,15 @@ pytest --impacted --impacted-module=my_package \
 
 ---
 
+## Reducing collection work
+
+`pytest --impacted --impacted-early-collection` avoids expanding known-unaffected
+Python test functions into items before the usual late selection. Modules still
+import normally: inherited definitions and import failures remain visible.
+Safety markers, marked parameter cases, and parametrized fixtures retain normal
+collection. See [collection safeguards](docs/usage.md#early-collection) before
+using it with custom collection plugins.
+
 ## Installation
 
 ```bash
