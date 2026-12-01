@@ -32,15 +32,9 @@ Four kinds of test always run, as no analysis can judge them: items from non-Pyt
 
 To mark them skipped instead, as releases up to 0.35 did, pass `--impacted-unimpacted=skip` (ini: `impacted_unimpacted = "skip"`). Each then reports `SKIPPED (not impacted by the changes)`. `--impacted-unimpacted=deselect` restores the default when the ini says `skip`.
 
-Use `@pytest.mark.impacted_always` on a test or class, or
-`pytestmark = pytest.mark.impacted_always` in a test module, for safety checks
-whose dependencies cannot be described by imports (source scans or subprocess
-probes, for example). These tests run even when analysis selects nothing,
-including with xdist and `--impacted-unimpacted=skip`. Explicit `-k`/`-m`
-filters and normal skip markers still apply. This is a pytest collection
-policy: the `impacted-tests` CLI does not collect or inspect pytest markers.
+A test whose dependencies no import shows, such as a check that scans source files or imports code in a subprocess, can be marked to run every time (since 0.46): `@pytest.mark.impacted_always` on a test function, a class or a single `pytest.param`, or `pytestmark = pytest.mark.impacted_always` in a test module. Such a test then runs whatever the changes are, under pytest-xdist and with `--impacted-unimpacted=skip` too; `-k`, `-m` and skip markers still apply to it. To run a test only when particular files change, map them to its file with `--impacted-map` instead. The `impacted-tests` CLI collects nothing, so it cannot see the marker.
 
-The tests the analysis selects carry the `impacted` marker, for plugins and reports to read. Do not filter on it with `-m`: when the plugin runs every test instead (git cannot run, the analysis failed), no test carries it, so `-m impacted` would leave nothing to run; and the tests not impacted are deselected anyway.
+The tests the plugin keeps (those the analysis selects, and those that always run, as above) carry the `impacted` marker, for plugins and reports to read. Do not filter on it with `-m`: when the plugin runs every test instead (git cannot run, the analysis failed), no test carries it, so `-m impacted` would leave nothing to run; and the tests not impacted are deselected anyway.
 
 ## Git Modes
 
