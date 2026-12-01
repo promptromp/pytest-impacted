@@ -208,3 +208,74 @@ class TestParseInvalidationPatterns:
         monkeypatch.setattr("pytest_impacted.globs._SEP", "\\")
 
         assert InvalidationFileImpactStrategy(["config\\x.json"]).patterns == ("config/x.json",)
+
+
+@pytest.mark.parametrize("pattern", ["*.json", "*.md", "*.lock", "config/**"])
+def test_project_scope_ignores_sibling_resources(tmp_path, dep_tree, pattern):
+    strategy = InvalidationFileImpactStrategy([pattern], scope="project")
+    outside = tmp_path.parent / "client/config/data.json"
+
+    assert (
+        strategy.find_impacted_tests(
+            [str(outside), str(tmp_path.parent / "client/README.md"), "../client/uv.lock"],
+            [],
+            "pkg",
+            root_dir=tmp_path,
+            dep_tree=dep_tree,
+        )
+        == []
+    )
+
+
+@pytest.mark.parametrize("relative", ["config/data.json", "prompts/system.md", "features/a.feature", "schema.sql"])
+def test_project_scope_keeps_own_resources(tmp_path, dep_tree, relative):
+    strategy = InvalidationFileImpactStrategy(["*.json", "*.md", "*.feature", "*.sql"], scope="project")
+
+    for path in (relative, str(tmp_path / relative)):
+        assert len(strategy.find_impacted_tests([path], [], "pkg", root_dir=tmp_path, dep_tree=dep_tree)) == 3
+
+
+@pytest.mark.parametrize("absolute_pattern", [False, True])
+def test_project_scope_allows_explicit_external_resources(tmp_path, dep_tree, absolute_pattern):
+    pattern = str(tmp_path.parent / "shared/**/*.json") if absolute_pattern else "../shared/**/*.json"
+    strategy = InvalidationFileImpactStrategy([pattern], scope="project")
+
+    assert (
+        len(
+            strategy.find_impacted_tests(
+                [str(tmp_path.parent / "shared/deep/data.json")],
+                [],
+                "pkg",
+                root_dir=tmp_path,
+                dep_tree=dep_tree,
+            )
+        )
+        == 3
+    )
+    assert (
+        strategy.find_impacted_tests(
+            [str(tmp_path.parent / "client/deep/data.json")],
+            [],
+            "pkg",
+            root_dir=tmp_path,
+            dep_tree=dep_tree,
+        )
+        == []
+    )
+
+
+def test_repository_scope_keeps_external_basename_matching(tmp_path, dep_tree):
+    strategy = InvalidationFileImpactStrategy(["*.md"])
+
+    assert (
+        len(
+            strategy.find_impacted_tests(
+                [str(tmp_path.parent / "client/README.md")],
+                [],
+                "pkg",
+                root_dir=tmp_path,
+                dep_tree=dep_tree,
+            )
+        )
+        == 3
+    )

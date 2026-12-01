@@ -8,3 +8,10 @@ class GitMode(StrEnum):
 
     UNSTAGED = "unstaged"
     BRANCH = "branch"
+
+
+class InvalidationScope(StrEnum):
+    """Where dependency names and relative invalidation globs apply."""
+
+    REPOSITORY = "repository"
+    PROJECT = "project"

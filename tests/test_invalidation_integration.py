@@ -281,3 +281,58 @@ def test_the_cli_names_the_setting_and_file_a_bad_glob_came_from(git_project):
     assert result.exit_code == 2, result.output
     assert "Invalid glob '.' in impacted_invalidate_all in " in result.output
     assert "--impacted-invalidate-all" not in result.output
+
+
+@pytest.mark.parametrize(
+    ("changed", "expected"),
+    [
+        ("client/README.md", 1),
+        ("client/package.json", 1),
+        ("tools/uv.lock", 1),
+        ("tools/pyproject.toml", 1),
+        ("backend/uv.lock", 2),
+        ("backend/pytest.ini", 2),
+        ("backend/config/settings.json", 2),
+        ("backend/prompts/system.md", 2),
+        ("shared/config/settings.json", 2),
+    ],
+)
+@pytest.mark.parametrize("frontend", ["pytest", "cli"])
+def test_project_scoped_invalidation_in_a_monorepo(make_git_project, changed, expected, frontend):
+    """A code change selects its test; unrelated packages cannot turn that into a full run."""
+    ini = (
+        "[pytest]\npythonpath = .\nimpacted_module = pkg\nimpacted_tests_dir = suite\n"
+        "impacted_invalidation_scope = project\n"
+        "impacted_invalidate_all = *.json *.md ../shared/**/*.json\n"
+    )
+    files = {
+        "backend/pytest.ini": ini,
+        "backend/pkg/__init__.py": "",
+        "backend/pkg/core.py": "value = 1\n",
+        "backend/pkg/other.py": "value = 2\n",
+        "backend/suite/test_core.py": "from pkg.core import value\ndef test_core(): assert value == 1\n",
+        "backend/suite/test_other.py": "from pkg.other import value\ndef test_other(): assert value == 2\n",
+        "backend/uv.lock": "# backend lock\n",
+        "backend/config/settings.json": "{}\n",
+        "backend/prompts/system.md": "System prompt\n",
+        "client/README.md": "Documentation\n",
+        "client/package.json": "{}\n",
+        "tools/uv.lock": "# tool lock\n",
+        "tools/pyproject.toml": "# tool configuration\n",
+        "shared/config/settings.json": "{}\n",
+    }
+    project = make_git_project(files, "[pytest]\n")
+    edit_file(project, "backend/pkg/core.py")
+    edit_file(project, changed)
+    backend = project.path / "backend"
+
+    if frontend == "pytest":
+        result = run(project, "-c", str(backend / "pytest.ini"), f"--rootdir={backend}", str(backend / "suite"))
+        result.assert_outcomes(passed=expected, deselected=2 - expected)
+    else:
+        result = CliRunner().invoke(impacted_tests_cli, ["--root-dir", str(backend)])
+        assert result.exit_code == 0, result.output
+        selected = [str(backend / "suite/test_core.py")]
+        if expected == 2:
+            selected.append(str(backend / "suite/test_other.py"))
+        assert sorted(result.stdout.splitlines()) == selected

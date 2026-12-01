@@ -55,6 +55,7 @@ def build_strategy_with_extensions(
     *,
     watch_dep_files: bool = True,
     invalidate_all_patterns: Sequence[str] = (),
+    invalidation_scope: str = "repository",
     conftest_imports: bool = False,
     disabled: Sequence[str] = (),
     ext_config: dict[str, Any] | None = None,
@@ -72,6 +73,7 @@ def build_strategy_with_extensions(
         watch_dep_files: Whether to include DependencyFileImpactStrategy.
         invalidate_all_patterns: User globs whose matches impact every test
             (see :class:`~pytest_impacted.strategies.InvalidationFileImpactStrategy`).
+        invalidation_scope: "project" limits dependency names and relative invalidation globs to rootdir.
         conftest_imports: Whether a conftest importing changed *application* code
             impacts every test beneath it, as one importing changed test code always does
             (see :class:`~pytest_impacted.strategies.ConftestImportImpactStrategy`).
@@ -87,6 +89,7 @@ def build_strategy_with_extensions(
     builtin_strategies = get_default_strategies(
         watch_dep_files=watch_dep_files,
         invalidate_all_patterns=invalidate_all_patterns,
+        invalidation_scope=invalidation_scope,
         conftest_imports=conftest_imports,
         config_file=config_file,
     )
@@ -182,13 +185,14 @@ def get_impacted_tests(
     ignore_type_checking_imports: bool = False,
     backend: str | None = "auto",
     package_imports: bool = False,
+    invalidation_scope: str = "repository",
 ) -> list[str] | None:
     """Get the list of impacted tests based on the git state and static analysis.
 
     Each call analyses the project afresh, as it is then: the dependency graph and discovery cached by an earlier
     call in the process are dropped first (files may have changed since), so a caller in a loop pays a build a call.
 
-    ``watch_dep_files``, ``invalidate_all_patterns`` and ``conftest_imports`` configure
+    ``watch_dep_files``, ``invalidate_all_patterns``, ``invalidation_scope`` and ``conftest_imports`` configure
     the default pipeline and are ignored when an explicit ``strategy`` is supplied.
     ``use_merge_base`` makes branch mode diff from the fork point (the default)
     rather than the base branch's tip. ``file_map`` holds ``(glob, path)`` pairs (see
@@ -226,6 +230,7 @@ def get_impacted_tests(
             get_default_strategies(
                 watch_dep_files=watch_dep_files,
                 invalidate_all_patterns=invalidate_all_patterns,
+                invalidation_scope=invalidation_scope,
                 conftest_imports=conftest_imports,
             )
         )

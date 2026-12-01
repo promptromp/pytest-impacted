@@ -70,6 +70,7 @@ DEFAULT_CALL = {
 DEFAULT_STRATEGY = {
     "watch_dep_files": True,
     "invalidate_all_patterns": (),
+    "invalidation_scope": "repository",
     "conftest_imports": False,
     "disabled": (),
     "ext_config": {},
