@@ -406,7 +406,8 @@ ruleset's required `CodeQL` check is posted from those uploads; keep each langua
 
 **A workflow a pull request needs runs once per commit, a fork's pull request included**: on `pull_request` (every
 base) plus `push` to main (and tags, for the two publish workflows), never a bare `push`, which built a same-repo pull
-request twice and a fork's not at all. Publishing stays tag-only twice over: each publish job's `if:` and the `pypi` and
+request twice and a fork's not at all. Their `concurrency` cancels only a pull request's superseded runs (any other event
+groups by its run ID: a run on main must never be cancelled). Publishing stays tag-only twice over: each publish job's `if:` and the `pypi` and
 `testpypi` environments, which accept only version tags (a fork's run has no OIDC token either). Keep the publish
 workflows' file names and job names: PyPI's trusted publishers name the files, the ruleset's required checks the jobs.
 
