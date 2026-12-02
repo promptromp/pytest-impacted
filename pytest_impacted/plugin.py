@@ -564,10 +564,14 @@ def _impacted_items(items: list[pytest.Item], impacted_tests: list[str], root_di
     and doctests (``--doctest-modules`` collects them from source modules too).
     """
     traversal, api = _traversal(), _api()
-    impacted = {traversal.real_path(root_dir / test) for test in impacted_tests}
+    spelled = {root_dir / test for test in impacted_tests}
+    impacted: set[Path] | None = None
     resolved: dict[Path, Path] = {}
 
     def is_impacted(path: Path) -> bool:
+        nonlocal impacted
+        if impacted is None:
+            impacted = {traversal.real_path(path) for path in spelled}
         if path not in resolved:
             resolved[path] = traversal.real_path(path)
         return resolved[path] in impacted
@@ -577,6 +581,10 @@ def _impacted_items(items: list[pytest.Item], impacted_tests: list[str], root_di
         for item in items
         if item.path.suffix != ".py"
         or isinstance(item, DoctestItem)
+        # Check both spellings before resolving any path: an inherited test may
+        # match only its location. A lexical miss still needs the symlink fallback.
+        or item.path in spelled
+        or root_dir / item.location[0] in spelled
         or is_impacted(item.path)
         or is_impacted(root_dir / item.location[0])
         or api.matches_impacted_tests(item.location[0], impacted_tests=impacted_tests)
