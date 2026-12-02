@@ -9,6 +9,12 @@ permissions:
 on:
   pull_request:
 
+# A new commit pushed to a pull request cancels the runs for its previous one. Every other event groups by its own run
+# ID, so no run on main, a tag or the schedule is ever cancelled or kept waiting.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
