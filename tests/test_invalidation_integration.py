@@ -290,6 +290,8 @@ def test_the_cli_names_the_setting_and_file_a_bad_glob_came_from(git_project):
         ("client/package.json", 1),
         ("tools/uv.lock", 1),
         ("tools/pyproject.toml", 1),
+        # A uv workspace's one lock, above the project, pins its dependencies too.
+        ("uv.lock", 2),
         ("backend/uv.lock", 2),
         ("backend/pytest.ini", 2),
         ("backend/config/settings.json", 2),
@@ -312,6 +314,7 @@ def test_project_scoped_invalidation_in_a_monorepo(make_git_project, changed, ex
         "backend/pkg/other.py": "value = 2\n",
         "backend/suite/test_core.py": "from pkg.core import value\ndef test_core(): assert value == 1\n",
         "backend/suite/test_other.py": "from pkg.other import value\ndef test_other(): assert value == 2\n",
+        "uv.lock": "# workspace lock\n",
         "backend/uv.lock": "# backend lock\n",
         "backend/config/settings.json": "{}\n",
         "backend/prompts/system.md": "System prompt\n",

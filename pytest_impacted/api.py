@@ -73,7 +73,8 @@ def build_strategy_with_extensions(
         watch_dep_files: Whether to include DependencyFileImpactStrategy.
         invalidate_all_patterns: User globs whose matches impact every test
             (see :class:`~pytest_impacted.strategies.InvalidationFileImpactStrategy`).
-        invalidation_scope: "project" limits dependency names and relative invalidation globs to rootdir.
+        invalidation_scope: ``project`` leaves out changed files beside the rootdir, another project's, from the
+            dependency names and the invalidation globs (but those naming a path from the rootdir).
         conftest_imports: Whether a conftest importing changed *application* code
             impacts every test beneath it, as one importing changed test code always does
             (see :class:`~pytest_impacted.strategies.ConftestImportImpactStrategy`).

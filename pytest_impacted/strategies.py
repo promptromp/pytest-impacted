@@ -608,21 +608,25 @@ def _changes_by_role(
     return [module for module in impacted_modules if module in dep_tree and is_application_code(module) == application]
 
 
-def _inside_project(file: str, root_dir: Path | None) -> bool:
-    """Lexical containment also keeps a project-owned symlink when its target is outside."""
-    root = canonical_root(root_dir or Path.cwd())
-    return Path(os.path.abspath(root / file)).is_relative_to(root)
+def _project_owns(file: str, root: Path) -> bool:
+    """Whether ``--impacted-invalidation-scope=project`` lets the name and glob rules see *file*, a changed file.
+
+    One in the rootdir or below it, or in a directory above it, is the project's: a uv workspace's one ``uv.lock``, at
+    its root, pins every member's dependencies. One beside it is another project's. Lexical, as the strategies get
+    paths spelled from the resolved rootdir and git root: a project's own symlink counts wherever it points.
+    """
+    path = Path(os.path.abspath(root / file))
+    return path.is_relative_to(root) or root.is_relative_to(path.parent)
 
 
-def _explicit_invalidation_match(file: str, patterns: Sequence[str], root_dir: Path | None) -> bool:
-    """Only explicit absolute or ../ globs cross the project boundary in project scope."""
-    root = canonical_root(root_dir or Path.cwd())
-    explicit = [
-        os.path.normpath(root / pattern).replace(os.sep, "/")
-        for pattern in patterns
-        if Path(pattern).is_absolute() or pattern.startswith("../")
-    ]
-    return matches_any_glob(os.path.abspath(root / file).replace(os.sep, "/"), explicit)
+def _names_a_path_from_root(glob: str) -> bool:
+    """An absolute glob, or one starting ``../``, names files by their path from the rootdir, in either scope."""
+    return Path(glob).is_absolute() or glob.startswith("../")
+
+
+def _absolute(file: str, root: Path) -> str:
+    """*file*, as the strategies get it (rootdir-relative, or absolute outside the rootdir), as an absolute path."""
+    return os.path.abspath(root / file).replace(os.sep, "/")
 
 
 class DependencyFileImpactStrategy(ImpactStrategy):
@@ -632,7 +636,8 @@ class DependencyFileImpactStrategy(ImpactStrategy):
     are modified, any test could potentially be affected. This strategy
     conservatively marks all discovered test modules as impacted. Besides
     the name patterns, the config file the running pytest actually loaded
-    (``config.inipath``, e.g. from ``-c ci.ini``) always counts.
+    (``config.inipath``, e.g. from ``-c ci.ini``) always counts. With *scope*
+    ``project``, the name patterns see only the project's files (:func:`_project_owns`).
     """
 
     def __init__(
@@ -662,11 +667,12 @@ class DependencyFileImpactStrategy(ImpactStrategy):
     ) -> list[str]:
         """Return all test modules if dependency files have changed."""
         loaded_config = _loaded_config_file(session) or self.config_file
+        root = canonical_root(root_dir)
         dep_files = [
             f
             for f in changed_files
             if (
-                (self.scope == InvalidationScope.REPOSITORY or _inside_project(f, root_dir))
+                (self.scope == InvalidationScope.REPOSITORY or _project_owns(f, root))
                 and matches_dependency_file(f, self.patterns, self.glob_patterns)
             )
             # File name first: resolving every changed path would stat each one.
@@ -695,7 +701,10 @@ class InvalidationFileImpactStrategy(ImpactStrategy):
     :class:`DependencyFileImpactStrategy`, configured via
     ``--impacted-invalidate-all`` (or the ``impacted_invalidate_all`` ini
     setting) in the pytest plugin, and ``--invalidate-all`` in the
-    ``impacted-tests`` CLI.
+    ``impacted-tests`` CLI. With *scope* ``project``, the globs see only the
+    project's files (:func:`_project_owns`), but for a glob naming a path
+    from the rootdir (absolute, or starting ``../``), which sees any file in
+    either scope.
     """
 
     def __init__(self, patterns: Sequence[str] = (), *, scope: str = "repository"):
@@ -714,17 +723,20 @@ class InvalidationFileImpactStrategy(ImpactStrategy):
         dep_tree: nx.DiGraph,
     ) -> list[str]:
         """Return all test modules if any changed file matches a configured pattern."""
+        root = canonical_root(root_dir)
+        from_root = [
+            os.path.normpath(root / glob).replace(os.sep, "/")
+            for glob in self.patterns
+            if _names_a_path_from_root(glob)
+        ]
         hits = [
             f
             for f in changed_files
             if (
-                matches_any_glob(f, self.patterns)
-                if self.scope == InvalidationScope.REPOSITORY
-                else (
-                    (_inside_project(f, root_dir) and matches_any_glob(f, self.patterns))
-                    or _explicit_invalidation_match(f, self.patterns, root_dir)
-                )
+                (self.scope == InvalidationScope.REPOSITORY or _project_owns(f, root))
+                and matches_any_glob(f, self.patterns)
             )
+            or (from_root and matches_any_glob(_absolute(f, root), from_root))
         ]
         if not hits:
             return []
@@ -753,7 +765,8 @@ def get_default_strategies(
         invalidate_all_patterns: Globs for :class:`InvalidationFileImpactStrategy`,
             whose matches impact every test. The strategy is only added to the
             pipeline when at least one pattern is given.
-        invalidation_scope: "project" limits dependency names and relative invalidation globs to rootdir.
+        invalidation_scope: ``project`` leaves out changed files beside the rootdir, another project's, from the
+            dependency names and the invalidation globs (but those naming a path from the rootdir).
         conftest_imports: Let :class:`ConftestImportImpactStrategy` select, so a
             conftest importing changed *application* code impacts every test beneath
             it too (one importing changed test code always does). Without it, the
