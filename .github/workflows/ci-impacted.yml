@@ -25,6 +25,9 @@ jobs:
         backend: ["python", "fast"]
 
     name: test (${{ matrix.python-version }}, ${{ matrix.backend }})
+    # The base branch reaches the shell as a variable, never expanded into the script (zizmor's template-injection).
+    env:
+      BASE_REF: ${{ github.base_ref }}
     steps:
     - uses: actions/checkout@v7
       with:
@@ -61,7 +64,7 @@ jobs:
         --impacted
         --impacted-module pytest_impacted
         --impacted-git-mode branch
-        --impacted-base-branch origin/${{ github.base_ref }}
+        --impacted-base-branch "origin/$BASE_REF"
         --impacted-tests-dir tests
     # Again under pytest-xdist, as many run it: there the controller analyses and the workers filter.
     # Also when the serial run failed, so a failure shows on both paths or on one.
@@ -72,5 +75,5 @@ jobs:
         uv run pytest
         --impacted
         --impacted-git-mode branch
-        --impacted-base-branch origin/${{ github.base_ref }}
+        --impacted-base-branch "origin/$BASE_REF"
         -n auto
