@@ -404,6 +404,12 @@ go in the pre-commit config, never as bare workflow steps.
 requests from forks: never re-enable default setup, which disables the workflow and refuses its uploads. The
 ruleset's required `CodeQL` check is posted from those uploads; keep each language's category `/language:<language>`.
 
+**A workflow a pull request needs runs once per commit, a fork's pull request included**: on `pull_request` (every
+base) plus `push` to main (and tags, for the two publish workflows), never a bare `push`, which built a same-repo pull
+request twice and a fork's not at all. Publishing stays tag-only twice over: each publish job's `if:` and the `pypi` and
+`testpypi` environments, which accept only version tags (a fork's run has no OIDC token either). Keep the publish
+workflows' file names and job names: PyPI's trusted publishers name the files, the ruleset's required checks the jobs.
+
 **The ruff version in `uv.lock` and the `ruff_python_parser` / `ruff_python_ast` git
 tags in `rust/Cargo.toml` are kept at the same release.** Bump them together.
 

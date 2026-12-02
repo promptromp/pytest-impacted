@@ -3,7 +3,15 @@ name: Publish to PyPI
 permissions:
   contents: read
 
-on: push
+# Builds on every pull request (the `build` job is a required check) and on pushes to main and tags; publishes only
+# from a tag push, through the pypi and testpypi environments, which accept only version tags.
+on:
+  push:
+    branches: [ "main" ]
+    tags: [ "**" ]
+  # Every base, a fork's pull request included, as in CI. Never `push` to every branch: a same-repo pull request then
+  # built twice, and a fork's not at all.
+  pull_request:
 
 jobs:
   build:

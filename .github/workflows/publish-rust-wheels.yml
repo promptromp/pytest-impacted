@@ -1,5 +1,6 @@
 # Build and publish pre-built Rust wheels for pytest-impacted-rs.
-# Triggered on all pushes (the build jobs are required checks); publish jobs only run on tag pushes, and only once
+# Triggered on every pull request (the build jobs are required checks) and on pushes to main and tags; publish jobs
+# only run on tag pushes, through the pypi and testpypi environments (which accept only version tags), and only once
 # every build job passed: each wheel its runner can load (all but macOS x86_64, cross-compiled on an ARM runner)
 # has loaded and parsed a file with each function pytest-impacted uses (.github/scripts/smoke_rust_wheel.py).
 # Version is stamped from the git tag into Cargo.toml before building.
@@ -9,7 +10,13 @@ name: Publish Rust Wheels
 permissions:
   contents: read
 
-on: push
+on:
+  push:
+    branches: [ "main" ]
+    tags: [ "**" ]
+  # Every base, a fork's pull request included, as in CI. Never `push` to every branch: a same-repo pull request then
+  # built twice, and a fork's not at all.
+  pull_request:
 
 jobs:
   build-wheels:
@@ -59,6 +66,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -106,6 +115,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set version from git tag
         if: startsWith(github.ref, 'refs/tags/')
