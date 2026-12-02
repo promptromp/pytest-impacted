@@ -115,7 +115,7 @@ If your tests live inside the package (`my_package/tests`), pass that directory 
 
 ### Monorepo / src-Layout Support
 
-The plugin works in monorepos where the Python project is nested in a subdirectory (the `.git` directory doesn't need to be in the project directory — parent directories are searched automatically). All paths are resolved against pytest's `rootdir` (or the CLI's `--root-dir`), not the directory you run from, so `--impacted-module` and `--impacted-tests-dir` are relative to that root.
+The plugin works in monorepos where the Python project is nested in a subdirectory (the `.git` directory doesn't need to be in the project directory — parent directories are searched automatically). All paths are resolved against pytest's `rootdir` (or the CLI's `--root-dir`), not the directory you run from, so `--impacted-module` and `--impacted-tests-dir` are relative to that root. With `impacted_invalidation_scope = "project"`, another project's lockfile or configuration no longer triggers a full run; one in a directory above the project, such as a uv workspace's `uv.lock`, still does.
 
 For **src-layout** projects (e.g. `src/my_package/`), point `--impacted-module` at the full path including the `src/` prefix:
 
@@ -147,7 +147,7 @@ fi
 ```
 
 The CLI accepts `--module`, `--git-mode`, `--base-branch`, `--no-merge-base`, `--root-dir`, `-c/--config-file`, `--tests-dir`,
-`--verbose`, `--no-dep-files`, `--invalidate-all`, `--map`, `--conftest-imports`, `--package-imports`, `--ignore-type-checking-imports` and `--disable-ext`, each defaulting to its pytest setting (`impacted_module`, …) when one is configured, plus an `--impacted-ext-{ext}-{option} VALUE` option for each option of an installed extension (it takes a value, `true` or `false` for a boolean). If your tests live outside the package,
+`--verbose`, `--no-dep-files`, `--invalidate-all`, `--invalidation-scope`, `--map`, `--conftest-imports`, `--package-imports`, `--ignore-type-checking-imports` and `--disable-ext`, each defaulting to its pytest setting (`impacted_module`, …) when one is configured, plus an `--impacted-ext-{ext}-{option} VALUE` option for each option of an installed extension (it takes a value, `true` or `false` for a boolean). If your tests live outside the package,
 pass `--tests-dir` here as well — see the [usage guide](https://promptromp.github.io/pytest-impacted/usage/#impacted-tests-options).
 
 In branch mode, CI must fetch the base ref and enough history to find the fork point — e.g. `fetch-depth: 0` with `actions/checkout`, whose default fetches only the checked-out commit — and name it as the remote-tracking ref (`origin/main`): a PR checkout has no local `main`.
@@ -187,6 +187,7 @@ Command-line flags override these defaults. A boolean set to `true` here has no 
 | `--impacted-tests-dir` | `None` | Directory containing the tests: needed when they live outside the package, and recommended when inside it (`my_package/tests`), so their fixture modules count as test code |
 | `--no-impacted-dep-files` | `false` | Disable dependency and test-config file change detection |
 | `--impacted-invalidate-all` | `[]` | Glob for files that, when changed, mark **all** tests as impacted (repeatable) |
+| `--impacted-invalidation-scope` | `repository` | `project`: in a monorepo, the dependency-file list and invalidation globs see only files in the rootdir, below it or in a directory above it, not another project's |
 | `--impacted-map` | `[]` | `GLOB=PATH`: a changed file matching `GLOB` counts as a change to `PATH` — a test file, a module, a `conftest.py` or a directory (repeatable) |
 | `--impacted-conftest-imports` | `false` | Also select every test beneath a `conftest.py` that imports changed *application* code — see [below](#strategy-based-architecture) |
 | `--impacted-package-imports` | `false` | Follow dependencies loaded by enclosing package initializers; safer for side effects, but eager facades can broaden selection substantially |

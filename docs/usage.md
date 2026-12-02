@@ -245,15 +245,7 @@ pytest --impacted --impacted-module=my_package --no-impacted-dep-files
 !!! tip
     This is especially useful in CI where dependency version bumps (e.g. updating `uv.lock`) don't change any `.py` files but could still break tests due to changed third-party behavior.
 
-In a monorepo, set `impacted_invalidation_scope = "project"` (or
-`--impacted-invalidation-scope=project`) to limit dependency-name matching and
-relative invalidation globs to the pytest rootdir. The default, `repository`,
-keeps matching sibling projects' files too. This does not change Python import
-analysis or `--impacted-map`. The pytest configuration actually loaded still
-invalidates every test, even when it is outside the rootdir. Shared external
-resources can be named explicitly with an absolute glob or a glob beginning
-with `../`, resolved from the rootdir, such as `../shared/**/*.json`.
-The `impacted-tests` CLI reads the same setting and exposes `--invalidation-scope`.
+In a monorepo, set `impacted_invalidation_scope = "project"` (or `--impacted-invalidation-scope=project`; since 0.47) so that another project's files cannot invalidate this one. The dependency-file names, and the [`--impacted-invalidate-all`](#invalidationfileimpactstrategy) globs, then see only the project's files: those in the pytest rootdir or below it, and those in a directory above it, such as a uv workspace's one `uv.lock`, at the repository root, which pins every member's dependencies. A file in a directory beside the rootdir no longer counts: `../frontend/package.json` or `../tools/uv.lock`, but also a shared `../requirements/base.txt`, which you can name with a [glob from the rootdir](#invalidationfileimpactstrategy) (`../requirements/*.txt`). The default, `repository`, counts every file in the repository. Either way, the pytest configuration file actually loaded invalidates every test wherever it is, and neither the import analysis nor `--impacted-map` changes. The `impacted-tests` CLI reads the same setting, and takes `--invalidation-scope`.
 
 ### InvalidationFileImpactStrategy
 
@@ -286,6 +278,7 @@ Patterns are matched against each changed file's path as reported to the strateg
 - `schema.graphql` matches that filename anywhere
 - `*` never spans a `/`, so `fixtures/*.sql` does not match `fixtures/sub/x.sql`
 - Write globs with `/`, which works on every platform. On Windows, `\` also works as the separator where it reaches pytest as given: on the command line, or in a TOML list (`["config\\*.json"]`). pytest splits an ini value, or a single TOML string, as a shell would, which drops a lone `\` (since 0.38.1, as for `--impacted-map`)
+- A glob that is absolute, or starts with `../`, is a path from the rootdir: `../shared/**/*.json` matches the JSON files below the `shared` directory beside the rootdir, and no other (since 0.47, under either `impacted_invalidation_scope`)
 - A glob Python cannot match (empty, `.` or `./`) is a usage error, as for `--impacted-map` (since 0.38.1; before, it ended the run with an INTERNALERROR once a file changed)
 - `**` as a whole path segment stands for any number of path segments, none included (since 0.38; before, it behaved like a single `*`):
     - `fixtures/**/*.sql` matches `fixtures/x.sql` and `fixtures/a/b/x.sql`

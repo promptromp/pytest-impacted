@@ -146,14 +146,15 @@ OPTIONS: tuple[Option, ...] = (
         "impacted_invalidation_scope",
         "--impacted-invalidation-scope",
         Kind.CHOICE,
-        "Limit dependency-file and relative invalidation-glob matches to the pytest project, "
-        "or allow them throughout the repository (default).",
+        "Which changed files the dependency-file list and invalidation globs see: 'project', those in the rootdir, "
+        "below it or in a directory above it (not another project's beside it); 'repository' (default), all.",
         default=InvalidationScope.REPOSITORY.value,
         choices=tuple(scope.value for scope in InvalidationScope),
         cli=Cli(
             "invalidation-scope",
             "invalidation_scope",
-            "Scope dependency files and relative invalidation globs to the repository or project.",
+            "Which changed files the dependency-file list and invalidation globs see: 'project', those in the "
+            "root dir, below it or in a directory above it; 'repository' (default), all.",
             default=InvalidationScope.REPOSITORY.value,
         ),
     ),

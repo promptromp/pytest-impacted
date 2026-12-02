@@ -279,3 +279,24 @@ def test_repository_scope_keeps_external_basename_matching(tmp_path, dep_tree):
         )
         == 3
     )
+
+
+def test_project_scope_keeps_a_resource_above_the_project(tmp_path, dep_tree):
+    """A file in a directory above the project is as much the project's as a dependency file there."""
+    (backend := tmp_path / "backend").mkdir()
+    strategy = InvalidationFileImpactStrategy(["*.json"], scope="project")
+
+    changed = [str(tmp_path / "settings.json")]
+    assert len(strategy.find_impacted_tests(changed, [], "pkg", root_dir=backend, dep_tree=dep_tree)) == 3
+
+
+@pytest.mark.parametrize("scope", ["repository", "project"])
+@pytest.mark.parametrize("from_the_root", [True, False])
+def test_a_glob_naming_a_path_from_the_rootdir_matches_in_either_scope(tmp_path, dep_tree, scope, from_the_root):
+    """``../shared/**`` and an absolute glob are paths from the rootdir, whichever scope reads them."""
+    (backend := tmp_path / "backend").mkdir()
+    glob = "../shared/**/*.json" if from_the_root else str(tmp_path / "shared/**/*.json")
+    strategy = InvalidationFileImpactStrategy([glob], scope=scope)
+
+    changed = [str(tmp_path / "shared/deep/data.json")]
+    assert len(strategy.find_impacted_tests(changed, [], "pkg", root_dir=backend, dep_tree=dep_tree)) == 3

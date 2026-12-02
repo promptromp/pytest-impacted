@@ -258,3 +258,27 @@ def test_repository_scope_keeps_sibling_dependency_matching(tmp_path):
         )
         == EVERY_TEST
     )
+
+
+@pytest.mark.parametrize("changed", ["uv.lock", "requirements.txt", "pyproject.toml"])
+def test_project_scope_keeps_a_dependency_file_above_the_project(tmp_path, changed):
+    """A uv workspace has one uv.lock, at its root, above every project: it pins this project's dependencies too."""
+    graph = nx.DiGraph()
+    graph.add_nodes_from(GRAPH)
+    (backend := tmp_path / "backend").mkdir()
+    strategy = DependencyFileImpactStrategy(scope="project")
+
+    assert strategy.find_impacted_tests([str(tmp_path / changed)], [], "pkg", root_dir=backend, dep_tree=graph) == (
+        EVERY_TEST
+    )
+
+
+def test_project_scope_ignores_a_directory_beside_the_project(tmp_path):
+    """Only the directories above the project count: a requirements/ beside it is another directory, as tools/ is."""
+    graph = nx.DiGraph()
+    graph.add_nodes_from(GRAPH)
+    (backend := tmp_path / "backend").mkdir()
+    strategy = DependencyFileImpactStrategy(scope="project")
+
+    changed = [str(tmp_path / "requirements/base.txt")]
+    assert strategy.find_impacted_tests(changed, [], "pkg", root_dir=backend, dep_tree=graph) == []

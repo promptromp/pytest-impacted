@@ -429,6 +429,11 @@ nearly every edit would be a full run — keep it so until narrowing makes it se
 `CompositeImpactStrategy`, the union, built by `get_default_strategies()`. Duck-typed strategies need only
 `find_impacted_tests`: the composite skips missing lifecycle hooks, and `get_impacted_tests` wraps a bare one in a
 composite.
+`--impacted-invalidation-scope=project` hides files beside the rootdir (another project's) from the dependency names
+and the invalidation globs (`strategies._project_owns`), never those above it: a uv workspace's one `uv.lock`, at its
+root, pins every member (seeing only the rootdir lost every test on a bump). A filter on what those two match, so a
+constructor option, not a strategy: a union cannot take a match away. A glob that is absolute or starts `../` is a
+path from the rootdir, in either scope.
 
 **`--impacted-map GLOB=PATH` is no strategy** (`file_map.py`): `get_impacted_tests` adds mapped paths to the
 changed files before `link_changed_files`, so every rule and extension treats them as edits (as a strategy it
