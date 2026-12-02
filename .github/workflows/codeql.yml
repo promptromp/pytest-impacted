@@ -1,0 +1,50 @@
+# CodeQL code scanning, as "advanced setup": GitHub's default setup does not scan pull requests from forks, so the
+# ruleset's required CodeQL check never appeared on them. Default setup must stay off, as it disables this workflow
+# and refuses its uploads.
+#
+# Each language is analysed on pushes to main, on every pull request and weekly, as default setup did, with the
+# same languages, build mode (none: no build, as default setup builds Rust) and query suite (the default), under
+# the same categories (/language:<language>), so results compare with default setup's. A fork's run gets a read-only
+# token and no secrets, as for any pull_request event. GitHub Advanced Security posts the required "CodeQL" check
+# from these uploads; the jobs' names match default setup's.
+
+name: CodeQL
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [ "main" ]
+  # Every base, so a pull request stacked on another one is analysed too, as in CI.
+  pull_request:
+  schedule:
+    - cron: "23 4 * * 1"
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # To upload the results (a fork's pull request runs with read-only permissions, as GitHub sets).
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [ actions, python, rust ]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:${{ matrix.language }}
