@@ -560,3 +560,5 @@ imports.
 
 !!! note
     The Rust extension is **completely optional**. When not installed, the pure-Python implementation (the standard library's `ast`) is used automatically. Apart from the grammar difference above, both modes select the same tests.
+
+<!-- Throwaway change from a fork: tests the CodeQL check on a fork pull request after the advanced setup (#174). Not for merging. -->
