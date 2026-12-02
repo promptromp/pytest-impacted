@@ -560,3 +560,5 @@ imports.
 
 !!! note
     The Rust extension is **completely optional**. When not installed, the pure-Python implementation (the standard library's `ast`) is used automatically. Apart from the grammar difference above, both modes select the same tests.
+
+<!-- Throwaway change from a fork: tests that a fork pull request gets every required check after #177. Not for merging. -->
