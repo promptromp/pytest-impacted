@@ -400,6 +400,10 @@ invoking `uv run …`, and CI's lint job runs `uv run pre-commit run --all-files
 hook `rev`; the remaining `rev:` pins, pre-commit-hooks and uv-pre-commit, via `pre-commit autoupdate`); new checks
 go in the pre-commit config, never as bare workflow steps.
 
+**CodeQL is advanced setup** (`.github/workflows/codeql.yml`), not GitHub's default setup, which skips pull
+requests from forks: never re-enable default setup, which disables the workflow and refuses its uploads. The
+ruleset's required `CodeQL` check is posted from those uploads; keep each language's category `/language:<language>`.
+
 **The ruff version in `uv.lock` and the `ruff_python_parser` / `ruff_python_ast` git
 tags in `rust/Cargo.toml` are kept at the same release.** Bump them together.
 
