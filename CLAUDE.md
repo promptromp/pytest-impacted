@@ -428,7 +428,9 @@ version tags (a fork's run has no OIDC token either). Keep the publish workflows
 trusted publishers name the files, the ruleset's required checks the jobs.
 
 **The ruff version in `uv.lock` and the `ruff_python_parser` / `ruff_python_ast` git
-tags in `rust/Cargo.toml` are kept at the same release.** Bump them together.
+tags in `rust/Cargo.toml` are kept at the same release.** Bump them together. cargo checks out ruff's whole
+repository, which since 0.17 holds a path past Windows' 260 characters: the Windows wheel builds set git's
+`core.longpaths` first (`publish-rust-wheels.yml`), without which `cargo metadata` fails with "path too long".
 
 **Building the Rust crate with plain `cargo build` fails to link** — it is a pyo3 `extension-module` with no
 libpython to link against. Use `cargo check` to typecheck and maturin (or `uv sync`) to build; lint from the repo
