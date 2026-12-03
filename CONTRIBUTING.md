@@ -7,8 +7,10 @@ Thank you for your interest in contributing to pytest-impacted! We welcome contr
 ### Prerequisites
 
 - Python 3.11 or higher
-- Git
+- Git 2.24 or newer
 - A GitHub account
+- Optionally, a Rust toolchain, to build the Rust extension (on macOS 27 and later, Rust 1.98 or newer: macOS
+  refuses to load the extension an older one builds)
 
 ### Setting Up Your Development Environment
 
@@ -88,6 +90,9 @@ We welcome feature suggestions! Please use our **Feature Request** template when
    - A clear title and description
    - Reference to any related issues
    - Description of what you changed and why
+
+   The CI runs on a pull request from outside the project start once a maintainer approves them, so its checks
+   show as waiting until then.
 
 ### Code Style
 
