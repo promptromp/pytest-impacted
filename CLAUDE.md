@@ -354,7 +354,7 @@ explicit `--module`.
 
 **The Python and Rust backends must agree exactly.** `parsing.py` (stdlib `ast`) and `rust/src/lib.rs` (ruff)
 both feed `build_dep_tree`; any divergence silently changes which tests run under the `fast` extra — change one,
-change the other (CI runs both on 3.11–3.14). Parity tests: `test_parse_file_imports_matches_rust_backend` (read
+change the other (CI runs both on 3.11–3.15). Parity tests: `test_parse_file_imports_matches_rust_backend` (read
 with `utf-8-sig`, so a BOM parses; scan `match`/`case` bodies); `tests/test_type_only.py` (`type_only.py` ports
 `type_only.rs` walk for walk: `elif TYPE_CHECKING:` nests in `ast`'s `orelse` but is a clause in ruff's
 `elif_else_clauses`; no bare string counts, docstrings included; an f-string's text is no string and its
@@ -404,12 +404,13 @@ go in the pre-commit config, never as bare workflow steps.
 requests from forks: never re-enable default setup, which disables the workflow and refuses its uploads. The
 ruleset's required `CodeQL` check is posted from those uploads; keep each language's category `/language:<language>`.
 
-**A workflow a pull request needs runs once per commit, a fork's pull request included**: on `pull_request` (every
-base) plus `push` to main (and tags, for the two publish workflows), never a bare `push`, which built a same-repo pull
-request twice and a fork's not at all. Their `concurrency` cancels only a pull request's superseded runs (any other event
-groups by its run ID: a run on main must never be cancelled). Publishing stays tag-only twice over: each publish job's `if:` and the `pypi` and
-`testpypi` environments, which accept only version tags (a fork's run has no OIDC token either). Keep the publish
-workflows' file names and job names: PyPI's trusted publishers name the files, the ruleset's required checks the jobs.
+**A workflow a pull request needs runs once per commit, a fork's pull request included**: on `pull_request` (every base)
+plus `push` to main (and tags, for the two publish workflows), never a bare `push`, which built a same-repo pull request
+twice and a fork's not at all (`ci.yml` adds a weekly `schedule`, below). Their `concurrency` cancels only a pull
+request's superseded runs (any other event groups by its run ID: a run on main must never be cancelled). Publishing
+stays tag-only twice over: each publish job's `if:` and the `pypi` and `testpypi` environments, which accept only
+version tags (a fork's run has no OIDC token either). Keep the publish workflows' file names and job names: PyPI's
+trusted publishers name the files, the ruleset's required checks the jobs.
 
 **The ruff version in `uv.lock` and the `ruff_python_parser` / `ruff_python_ast` git
 tags in `rust/Cargo.toml` are kept at the same release.** Bump them together.
@@ -537,5 +538,9 @@ cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
 pip install maturin && cd rust && maturin develop --release
 ```
 
-Python 3.11+; CI matrix covers 3.11–3.14 against both the pure-Python and `fast`
-(Rust) backends.
+Python 3.11+; CI matrix covers 3.11–3.15 against both the pure-Python and `fast`
+(Rust) backends. A new Python release goes into both test matrices (`ci.yml`, `ci-impacted.yml`) and the classifiers.
+CI also runs weekly (`schedule`, or by hand): the matrix, plus the `canary` job, which never runs on a pull request —
+the next Python's newest pre-release (bump it at each first alpha, every October) and every dependency upgraded past
+`uv.lock` and `Cargo.lock`. It fails the scheduled run, emailed to whoever last changed the cron line. GitHub turns a
+schedule off after 60 days without activity in the repository.

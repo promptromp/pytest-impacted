@@ -11,6 +11,10 @@ on:
     branches: [ "main" ]
   # Every base, so a pull request stacked on another one is linted and tested too.
   pull_request:
+  # Weekly, and by hand: the matrix again (new Python patch releases, a new runner image) and the canary job below.
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
 
 # A new commit pushed to a pull request cancels the runs for its previous one. Every other event groups by its own run
 # ID, so no run on main, a tag or the schedule is ever cancelled or kept waiting.
@@ -64,7 +68,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
         backend: ["python", "fast"]
 
     name: test (${{ matrix.python-version }}, ${{ matrix.backend }})
@@ -106,3 +110,47 @@ jobs:
           uv run --with "pytest==$version" python -c "import pytest; print('pytest', pytest.__version__); assert pytest.__version__.startswith('$version'.rstrip('*'))"
           uv run --with "pytest==$version" python -m pytest -q tests/test_ini.py tests/test_cli_config.py tests/test_pythonpath_integration.py
         done
+
+  # What a release no one has tested against yet would break, before a user's run does: the next Python's newest
+  # pre-release (bump it when the next one's first alpha appears, each October), and the newest release of every
+  # Python package and crate (the lockfiles upgraded). Only on the schedule and by hand, so it never blocks a pull
+  # request; a failure fails the scheduled run, which GitHub reports by email to whoever last changed its cron line.
+  canary:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        canary: ["prerelease", "newest"]
+        backend: ["python", "fast"]
+        include:
+          - canary: "prerelease"
+            python-version: "3.16"
+          - canary: "newest"
+            python-version: "3.15"
+
+    name: canary (${{ matrix.canary }}, ${{ matrix.python-version }}, ${{ matrix.backend }})
+    steps:
+    - uses: actions/checkout@v7
+    - name: Install uv and set the python version
+      uses: astral-sh/setup-uv@v10.4.1
+      with:
+        python-version: ${{ matrix.python-version }}
+        version: "latest"
+    - name: Upgrade every dependency past the lockfiles
+      if: matrix.canary == 'newest'
+      run: |
+        uv lock --upgrade
+        cargo update --manifest-path rust/Cargo.toml
+    - name: Install the project (python backend)
+      if: matrix.backend == 'python'
+      run: uv sync --dev
+    - name: Install the project (fast/Rust backend)
+      if: matrix.backend == 'fast'
+      run: uv sync --all-extras --dev
+    - name: Show the versions under test
+      run: |
+        uv run python -VV
+        uv pip list
+    - name: Run tests
+      run: uv run pytest -n auto
