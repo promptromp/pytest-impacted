@@ -400,6 +400,11 @@ invoking `uv run …`, and CI's lint job runs `uv run pre-commit run --all-files
 hook `rev`; the remaining `rev:` pins, pre-commit-hooks and uv-pre-commit, via `pre-commit autoupdate`); new checks
 go in the pre-commit config, never as bare workflow steps.
 
+**The wheel holds `pytest_impacted` only** (`[tool.setuptools.packages.find]`'s `include`; the publish workflow's
+build job checks its top-level entries on every pull request). Found by exclusion, it shipped this repository's
+`tests` package and `docs` until 0.47.1, and a regular `tests` package in site-packages beats a project's `tests/`
+without an `__init__.py`: `from tests.helpers import ...` failed wherever pytest-impacted was installed.
+
 **CodeQL is advanced setup** (`.github/workflows/codeql.yml`), not GitHub's default setup, which skips pull
 requests from forks: never re-enable default setup, which disables the workflow and refuses its uploads. The
 ruleset's required `CodeQL` check is posted from those uploads; keep each language's category `/language:<language>`.

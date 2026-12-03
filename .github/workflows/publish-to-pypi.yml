@@ -35,6 +35,14 @@ jobs:
         python3 -m pip install build --user
     - name: Build a binary wheel and a source tarball
       run: python3 -m build
+    - name: Check the wheel holds only the plugin's package
+      # Anything else lands at the top of site-packages for every user: a `tests` package there shadows a project's
+      # own `tests/` without an `__init__.py` (pyproject.toml's packages.find).
+      run: >-
+        python3 -c "import sys, zipfile;
+        tops = {name.split('/')[0] for name in zipfile.ZipFile(sys.argv[1]).namelist()};
+        extra = sorted(top for top in tops if top != 'pytest_impacted' and not top.endswith('.dist-info'));
+        sys.exit(f'the wheel ships {extra}' if extra else 0)" dist/*.whl
     - name: Smoke-test the wheel
       # Installed alone in a fresh environment, it must select the one test an edit impacts, before it can reach
       # PyPI: a wheel missing a module or a dependency would fail every user's run.
