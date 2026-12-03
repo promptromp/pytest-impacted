@@ -89,6 +89,13 @@ jobs:
           sed -i.bak "s/^version = \".*\"/version = \"${VERSION}\"/" rust/Cargo.toml
           rm -f rust/Cargo.toml.bak
 
+      # cargo checks out ruff's whole repository for the ruff_python_* git dependencies, and since 0.17 it holds a path
+      # longer than Windows' 260 characters (a ruff_linter snapshot): cargo's git library takes it only with git's
+      # core.longpaths set.
+      - name: Allow long paths in cargo's git checkouts
+        if: runner.os == 'Windows'
+        run: git config --global core.longpaths true
+
       - name: Build wheel
         uses: PyO3/maturin-action@v1
         with:
