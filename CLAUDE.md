@@ -541,6 +541,6 @@ pip install maturin && cd rust && maturin develop --release
 Python 3.11+; CI matrix covers 3.11–3.15 against both the pure-Python and `fast`
 (Rust) backends. A new Python release goes into both test matrices (`ci.yml`, `ci-impacted.yml`) and the classifiers.
 CI also runs weekly (`schedule`, or by hand): the matrix, plus the `canary` job, which never runs on a pull request —
-the next Python's newest pre-release (bump it at each first alpha, every October) and every dependency upgraded past
-`uv.lock` and `Cargo.lock`. It fails the scheduled run, emailed to whoever last changed the cron line. GitHub turns a
-schedule off after 60 days without activity in the repository.
+the next Python's newest pre-release on both backends (bump it at each first alpha, every October). It fails the
+scheduled run, emailed to whoever last changed the cron line. New dependency releases arrive as Dependabot's weekly
+pull requests, tested like any other. GitHub turns a schedule off after 60 days without activity in the repository.
