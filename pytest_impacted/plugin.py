@@ -571,24 +571,25 @@ def _impacted_items(items: list[pytest.Item], impacted_tests: list[str], root_di
     def is_impacted(path: Path) -> bool:
         nonlocal impacted
         if impacted is None:
-            impacted = {traversal.real_path(path) for path in spelled}
+            impacted = {traversal.real_path(target) for target in spelled}
         if path not in resolved:
             resolved[path] = traversal.real_path(path)
         return resolved[path] in impacted
 
-    return {
-        item
-        for item in items
-        if item.path.suffix != ".py"
-        or isinstance(item, DoctestItem)
-        # Check both spellings before resolving any path: an inherited test may
-        # match only its location. A lexical miss still needs the symlink fallback.
-        or item.path in spelled
-        or root_dir / item.location[0] in spelled
-        or is_impacted(item.path)
-        or is_impacted(root_dir / item.location[0])
-        or api.matches_impacted_tests(item.location[0], impacted_tests=impacted_tests)
-    }
+    def selects(item: pytest.Item) -> bool:
+        # Both files as spelled before resolving any path: an inherited test may match
+        # only its location. A miss as spelled still needs the symlink fallback.
+        if item.path.suffix != ".py" or isinstance(item, DoctestItem) or item.path in spelled:
+            return True
+        location = root_dir / item.location[0]
+        return (
+            location in spelled
+            or is_impacted(item.path)
+            or is_impacted(location)
+            or api.matches_impacted_tests(item.location[0], impacted_tests=impacted_tests)
+        )
+
+    return {item for item in items if selects(item)}
 
 
 def get_option_from_config(config: Config, name: str) -> str | None:

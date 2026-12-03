@@ -205,6 +205,7 @@ def test_symlink_spellings_select_the_same_file(root, match, impacted_alias):
 
 @pytest.mark.skipif(sys.platform == "win32", reason="needs symlinks")
 def test_canonical_targets_and_repeated_item_paths_are_resolved_once(root, resolutions):
+    """Each impacted file and each item's path is resolved once, however many items share it."""
     (root / "alias").symlink_to(root / "tests", target_is_directory=True)
     items = [fake_item(root, "alias/test_a.py", "tests/base.py") for _ in range(50)]
     items += [fake_item(root, "tests/test_b.py", "tests/base.py") for _ in range(50)]
@@ -233,8 +234,11 @@ def test_parent_components_follow_the_symlink_before_going_up(root, selected):
 
 @pytest.mark.skipif(sys.platform == "win32", reason="needs symlinks")
 def test_a_symlinked_root_and_parent_component_resolve_canonically(root):
+    """The rootdir is a symlink one level deeper than its target, so collapsing '..' as spelled would name
+    ``deep/tests/test_a.py``; through the symlink it is ``tests/test_a.py``."""
     (root / "nested").mkdir()
-    alias = root / "root_alias"
+    (root / "deep").mkdir()
+    alias = root / "deep" / "root_alias"
     alias.symlink_to(root / "nested", target_is_directory=True)
     item = fake_item(root, "tests/test_a.py", "tests/base.py")
 
