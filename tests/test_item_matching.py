@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from pytest_impacted import traversal
 from pytest_impacted.plugin import _impacted_items
 
 from .git_helpers import INI, assert_selected, edit_file, run
@@ -154,6 +155,94 @@ def test_distinct_items_in_the_same_file_are_judged_independently(root):
     items = [fake_item(root, "tests/test_a.py", "tests/test_a.py") for _ in range(3)]
 
     assert _impacted_items(items, [str(root / "tests/test_a.py")], root) == set(items)
+
+
+@pytest.fixture
+def resolutions(monkeypatch):
+    """Record actual canonicalization work without replacing filesystem semantics."""
+    calls = []
+    real_path = traversal.real_path
+
+    def recording(path):
+        calls.append(path)
+        return real_path(path)
+
+    monkeypatch.setattr(traversal, "real_path", recording)
+    return calls
+
+
+@pytest.mark.parametrize("match", ["path", "location"])
+def test_exact_matches_resolve_no_paths_even_with_many_impacted_files(root, resolutions, match):
+    """A narrow invocation should not canonicalize the whole project's impacted files."""
+    impacted = [f"tests/test_{index}.py" for index in range(1000)]
+    items = [
+        fake_item(root, "tests/test_0.py", "../pytest_bdd/scenario.py")
+        if match == "path"
+        else fake_item(root, "tests/child.py", "tests/test_0.py")
+        for _ in range(100)
+    ]
+
+    selected = _impacted_items(items, impacted, root)
+
+    assert selected == set(items)
+    assert resolutions == []
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs symlinks")
+@pytest.mark.parametrize("match", ["path", "location"])
+@pytest.mark.parametrize("impacted_alias", [False, True])
+def test_symlink_spellings_select_the_same_file(root, match, impacted_alias):
+    """A lexical miss cannot reject either spelling of an impacted file."""
+    (root / "alias").symlink_to(root / "tests", target_is_directory=True)
+    impacted = "alias/test_a.py" if impacted_alias else "tests/test_a.py"
+    collected = "tests/test_a.py" if impacted_alias else "alias/test_a.py"
+    item = fake_item(
+        root, collected if match == "path" else "tests/test_b.py", collected if match == "location" else "tests/base.py"
+    )
+
+    assert _impacted_items([item], [impacted], root) == {item}
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs symlinks")
+def test_canonical_targets_and_repeated_item_paths_are_resolved_once(root, resolutions):
+    """Each impacted file and each item's path is resolved once, however many items share it."""
+    (root / "alias").symlink_to(root / "tests", target_is_directory=True)
+    items = [fake_item(root, "alias/test_a.py", "tests/base.py") for _ in range(50)]
+    items += [fake_item(root, "tests/test_b.py", "tests/base.py") for _ in range(50)]
+    impacted = ["tests/test_a.py"]
+
+    selected = _impacted_items(items, impacted, root)
+
+    assert selected == set(items[:50])
+    assert sorted(resolutions) == sorted(
+        root / name for name in ["tests/test_a.py", "alias/test_a.py", "tests/test_b.py", "tests/base.py"]
+    )
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs symlinks")
+@pytest.mark.parametrize("selected", [False, True])
+def test_parent_components_follow_the_symlink_before_going_up(root, selected):
+    """Collapsing '..' lexically can select a different physical file."""
+    (root / "nested" / "child").mkdir(parents=True)
+    (root / "alias").symlink_to(root / "nested" / "child", target_is_directory=True)
+    (root / "nested" / "test_a.py").touch()
+    (root / "test_a.py").touch()
+    item = fake_item(root, "nested/test_a.py" if selected else "test_a.py", "tests/base.py")
+
+    assert (item in _impacted_items([item], ["alias/../test_a.py"], root)) is selected
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs symlinks")
+def test_a_symlinked_root_and_parent_component_resolve_canonically(root):
+    """The rootdir is a symlink one level deeper than its target, so collapsing '..' as spelled would name
+    ``deep/tests/test_a.py``; through the symlink it is ``tests/test_a.py``."""
+    (root / "nested").mkdir()
+    (root / "deep").mkdir()
+    alias = root / "deep" / "root_alias"
+    alias.symlink_to(root / "nested", target_is_directory=True)
+    item = fake_item(root, "tests/test_a.py", "tests/base.py")
+
+    assert _impacted_items([item], ["../tests/test_a.py"], alias) == {item}
 
 
 def test_non_python_items_run_even_when_nothing_is_impacted(make_git_project):
