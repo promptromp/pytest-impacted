@@ -393,18 +393,39 @@ def test_the_extension_reads_every_ordinary_source_itself(tmp_path, source):
 
 
 @pytest.mark.parametrize(
+    "source",
+    [
+        "import importlib\nimportlib.import_module('app.target')\nf(a=1, a=2)\n",
+        "import importlib\nclass C(metaclass=a, metaclass=b):\n    importlib.import_module('app.target')\n",
+    ],
+    ids=["a repeated keyword", "a repeated metaclass"],
+)
+def test_the_extension_reads_the_compilers_errors(tmp_path, source):
+    """Errors of CPython's compiler, not its parser: ruff 0.16's parser rejected them, 0.17's leaves them to its
+    semantic checks, so the extension reads them, finding what the stdlib pass does."""
+    path = str(tmp_path / "loader.py")
+    (tmp_path / "loader.py").write_text(source)
+
+    assert rust_reads(path) == (["app.target"], [], [])
+    assert parse_dynamic_imports(path, "app.loader") == found(modules=["app.target"])
+
+
+@pytest.mark.parametrize(
     ("source", "by_the_stdlib"),
     [
-        # the compiler's errors, not ast's: ruff rejects them, CPython's parser does not
-        ("import importlib\nimportlib.import_module('app.target')\nf(a=1, a=2)\n", found(modules=["app.target"])),
-        (
-            "import importlib\nclass C(metaclass=a, metaclass=b):\n    importlib.import_module('app.target')\n",
-            found(modules=["app.target"]),
-        ),
         # too deep for the extension's walk; CPython 3.11 gives up on it too, later versions parse it
         ("import importlib\nx = " + " + ".join(["1"] * 3000) + "\nimportlib.import_module('app.target')\n", None),
+        # too deep for ruff's parser on the pool's stack (depth.rs); CPython refuses 200 nested brackets
+        ("import importlib\nimportlib.import_module('app.target')\nx = " + "(" * 5_000 + "1" + ")" * 5_000, None),
+        # a list the count overstates (each prefix `-` stays counted): CPython reads it
+        (
+            "import importlib\nimportlib.import_module('app.target')\nx = [" + "-1, " * 5_000 + "]\n",
+            found(modules=["app.target"]),
+        ),
+        # a syntax error: neither parser reads it
+        ("import importlib\nimportlib.import_module('app.target')\nx = (\n", NOTHING),
     ],
-    ids=["a repeated keyword", "a repeated metaclass", "a deep expression"],
+    ids=["a deep expression", "nested too deep to parse", "a long list of negative numbers", "a syntax error"],
 )
 def test_the_extension_leaves_to_the_stdlib_pass_what_it_cannot_read(tmp_path, source, by_the_stdlib):
     """The extension says so (``None``), and the graph has the stdlib pass read the file, so the extension never

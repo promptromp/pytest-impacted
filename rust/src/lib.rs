@@ -4,16 +4,18 @@ use std::sync::OnceLock;
 
 use pyo3::prelude::*;
 use rayon::prelude::*;
-use ruff_python_ast::{Stmt, StmtImport, StmtImportFrom};
+use ruff_python_ast::{ModModule, Stmt, StmtImport, StmtImportFrom};
+use ruff_python_parser::Parsed;
 
 mod bodies;
+mod depth;
 mod dynamic_imports;
 mod type_only;
 
 use bodies::{for_each_body, Bodies};
 
 /// The stack of each thread a batch runs on. Freeing a parsed tree recurses down an expression's left spine
-/// (`a + b + ...`, `x.a.b...`, `f()()...`: ruff parses those in a loop, so its nesting limit does not apply),
+/// (`a + b + ...`, `x.a.b...`, `f()()...`: ruff parses those in a loop, so `depth` does not count them),
 /// about 64 bytes a term: on rayon's 2 MiB default a 33,000-term chain overflowed it, and the host process died
 /// with no traceback. The stack is reserved, not committed, until a thread uses it.
 const STACK: usize = 256 << 20;
@@ -48,6 +50,21 @@ fn in_pool<T: Send>(work: impl FnOnce() -> T + Send) -> T {
         Some(pool) => pool.install(work),
         None => work(),
     }
+}
+
+/// `source`'s tree, or `None` for a source ruff rejects or one nested too deep for this thread's stack (see
+/// `depth`): a pool thread's, or any other. The one place a source is parsed.
+pub(crate) fn parse(source: &str) -> Option<Parsed<ModModule>> {
+    let on_pool = pool().is_some_and(|pool| pool.current_thread_index().is_some());
+    let limit = if on_pool {
+        depth::IN_POOL
+    } else {
+        depth::ELSEWHERE
+    };
+    if !depth::shallow_enough(source, limit) {
+        return None;
+    }
+    ruff_python_parser::parse_module(source).ok()
 }
 
 /// A source the hand-back functions parse: readable, UTF-8, no larger than `LARGEST_SOURCE`. `None` otherwise,
@@ -224,10 +241,8 @@ fn parse_file_imports_core(
     parsed_imports(source, module_name, is_package, find_type_only).unwrap_or_default()
 }
 
-/// A source's runtime and type-only candidates (see `parse_file_imports_core`), or `None` for one ruff rejects.
-///
-/// ruff refuses sources CPython compiles: nested deeper than 202 levels (`a if c else ...` ×203), or with a
-/// compiler error the parser leaves to the compiler (`f(a=1, a=2)`). Those are the Python backend's.
+/// A source's runtime and type-only candidates (see `parse_file_imports_core`), or `None` for one `parse` will not
+/// read: the Python backend's.
 fn parsed_imports(
     source: &str,
     module_name: &str,
@@ -237,7 +252,7 @@ fn parsed_imports(
     if source.trim().is_empty() {
         return Some((Vec::new(), Vec::new()));
     }
-    let parsed = ruff_python_parser::parse_module(source).ok()?;
+    let parsed = parse(source)?;
 
     let suite = parsed.into_suite();
     let mut walk = Walk {
@@ -275,7 +290,10 @@ fn parse_file_imports(
         Err(_) => return Ok(Vec::new()),
     };
 
-    Ok(parse_file_imports_core(&source, module_name, is_package, false).0)
+    // In the pool, for its stack, as every batch is.
+    Ok(in_pool(|| {
+        parse_file_imports_core(&source, module_name, is_package, false).0
+    }))
 }
 
 /// Parse each `(file_path, module_name, is_package)` in parallel, via rayon, in the pool (see `pool`). A file up
@@ -301,7 +319,7 @@ fn parse_all(modules: &[(String, String, bool)], find_type_only: bool) -> Vec<(S
 }
 
 /// Each `(file_path, module_name, is_package)`'s runtime and type-only import candidates, in the order given
-/// and in parallel; `None` for a file the Python backend must read: one ruff rejects, one not UTF-8, one over
+/// and in parallel; `None` for a file the Python backend must read: one `parse` will not read, one not UTF-8, one over
 /// `LARGEST_SOURCE`, one that cannot be read. So the extension never finds fewer imports than the Python backend would.
 /// Without `find_type_only` every candidate is a runtime one.
 #[pyfunction]
@@ -364,7 +382,7 @@ fn parse_all_dynamic_imports(
         modules
             .par_iter()
             .map(|(file_path, module_name, is_package)| {
-                // A file the batch will not parse is the stdlib pass's, as one ruff rejects is.
+                // A file the batch will not parse is the stdlib pass's, as one `parse` will not read is.
                 let source = source_of(file_path)?;
                 dynamic_imports::dynamic_imports(&source, module_name, *is_package, &table)
             })

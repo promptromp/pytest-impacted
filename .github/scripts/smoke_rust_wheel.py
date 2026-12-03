@@ -32,4 +32,21 @@ assert [sorted(found["parse_all_imports_split"]["pkg.probe"][0]), found["parse_a
     [],
 ], found
 assert len(found["parse_all_dynamic_imports"]) == 1, found
+
+# The stack this platform's frames take: a line nested as deep as the pool parses (rust/src/depth.rs, IN_POOL), each
+# level climbing every binary operator's precedence (the most stack a level took, measured), is parsed, not a crash
+# killing the process. One level deeper, or a million, is handed back to the Python parser.
+ladder = "a or a and a == a | a ^ a & a << a + a * "
+with tempfile.TemporaryDirectory() as directory:
+    sources = {
+        "deepest": "x = " + ("(" + ladder) * 4_095 + "a" + ")" * 4_095,
+        "deeper": "x = " + "(" * 4_096 + "a" + ")" * 4_096,
+        "million": "x = " + "[" * 1_000_000 + "]" * 1_000_000,
+    }
+    nested = []
+    for name, source in sources.items():
+        pathlib.Path(directory, f"{name}.py").write_text(f"import os\n{source}\n")
+        nested.append((str(pathlib.Path(directory, f"{name}.py")), f"pkg.{name}", False))
+    deep = pytest_impacted_rs.parse_imports_each(nested, False)
+assert deep == [(["os"], []), None, None], deep
 print("pytest-impacted-rs loads, and each function parses:", found)

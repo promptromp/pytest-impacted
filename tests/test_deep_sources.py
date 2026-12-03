@@ -1,7 +1,9 @@
 """Sources nested beyond what a parser's recursion takes: generated code with a long ``a + b + ...``, deep nesting.
 
 Neither backend may crash the run — the Rust extension once killed the whole pytest process, no traceback — and
-neither may find fewer imports than the other could: ruff refuses some sources CPython compiles.
+neither may find fewer imports than the other could: the extension hands back what its parser cannot read, one ruff
+rejects or one nested deeper than its stack takes (``rust/src/depth.rs``: ruff 0.17 dropped the parser's recursion
+limit).
 """
 
 import subprocess
@@ -77,13 +79,91 @@ def test_no_extension_function_crashes_on_a_deep_source(tmp_path, function, rest
     assert result.returncode == 0, f"exit {result.returncode}: {result.stderr[-2000:]}"
 
 
+#: The deepest a logical line may nest in the extension's pool (``depth::IN_POOL``), counted as ``depth.rs`` does.
+IN_POOL = 4_096
+
+#: Each binary operator, in ascending precedence: between two counted tokens, ruff's parser climbs each once.
+LADDER = "a or a and a == a | a ^ a & a << a + a * "
+
+
+def nested(levels: int, opening: str = "(", closing: str = ")", body: str = "a") -> str:
+    """A module importing ``os`` whose one statement nests *levels* deep (``x = (((a)))``: the ``=`` counts too)."""
+    return f"import os\nx = {opening * levels}{body}{closing * levels}\n"
+
+
+def indented(levels: int) -> str:
+    """``nested``, one block in: the indent counts a level."""
+    return "import os\nif a:\n    x = " + "(" * levels + "a" + ")" * levels + "\n"
+
+
+#: Each way ruff's parser recurses, about a million levels deep (under the 4 MiB cap): each overflowed the pool's
+#: 256 MiB stack, from 84,000 levels (f-strings) to 540,000 (``**``), once ruff 0.17 dropped its recursion limit.
+#: A ruff bump may add another: add it here, with the measurement in CLAUDE.md.
+NESTINGS = {
+    "brackets": "x = " + "[" * 600_000 + "]" * 600_000,
+    "calls": "x = " + "f(" * 400_000 + ")" * 400_000,
+    "subscripts": "x = " + "a[" * 400_000 + "0" + "]" * 400_000,
+    "a dict": "x = " + "{1:" * 300_000 + "1" + "}" * 300_000,
+    "prefix -": "x = " + "-" * 1_000_000 + "a",
+    "prefix not": "x = " + "not " * 600_000 + "a",
+    "**": "x = " + "a**" * 800_000 + "a",
+    "lambda": "x = " + "lambda:" * 500_000 + "0",
+    "await": "async def g():\n    x = " + "await (" * 300_000 + "a" + ")" * 300_000,
+    "yield": "def g():\n    x = " + "(yield " * 250_000 + "a" + ")" * 250_000,
+    "star": "x = " + "[*" * 400_000 + "a" + "]" * 400_000,
+    "f-strings": "x = " + 'f"{' * 250_000 + "a" + '}"' * 250_000,
+    "t-strings": "x = " + 't"{' * 250_000 + "a" + '}"' * 250_000,
+    "patterns": "match x:\n case " + "[" * 600_000 + "a" + "]" * 600_000 + ": pass",
+    "unclosed": "x = " + "(" * 1_000_000,
+    "precedence": "x = " + ("(" + LADDER) * 60_000 + "a" + ")" * 60_000,
+    "keywords": "x = " + "f(a=" * 300_000 + "0" + ")" * 300_000,
+    "comprehensions": "x = " + "[x for x in " * 200_000 + "y" + "]" * 200_000,
+}
+
+#: Each extension function, as a call on ``modules``, the older single-file one included (an older pytest-impacted
+#: calls it; it ran on the caller's thread).
+CALLS = {
+    "parse_imports_each": "_rust.rust_parse_imports_each(modules, True)",
+    "parse_all_dynamic_imports": "_rust.rust_parse_all_dynamic_imports(modules, TABLE)",
+    "parse_all_imports": "_rust.rust_parse_all_imports(modules)",
+    "parse_all_imports_split": "_rust.rust_parse_all_imports_split(modules)",
+    "parse_file_imports": "[pytest_impacted_rs.parse_file_imports(*module) for module in modules]",
+}
+
+
+@pytest.mark.skipif(not _rust.RUST_PARSES_EACH, reason="pytest-impacted-rs is not installed, or predates the fix")
+@pytest.mark.parametrize("call", CALLS.values(), ids=CALLS.keys())
+def test_no_extension_function_crashes_on_deep_nesting(tmp_path, call):
+    """Every nesting, in one batch (several files, so rayon's threads run it), in a subprocess: an overflow kills the
+    process. The functions that can hand a file back hand back each (``None``)."""
+    paths = []
+    for name, source in [*NESTINGS.items(), ("plain", "")]:
+        path = tmp_path / f"{name.replace(' ', '_')}.py"
+        path.write_text(HEADER + source + "\n")
+        paths.append(str(path))
+    script = textwrap.dedent(f"""
+        import pytest_impacted_rs
+        from pytest_impacted import _rust
+        from pytest_impacted.dynamic_imports import TABLE
+        modules = [(path, f"app.m{{index}}", False) for index, path in enumerate({paths!r})]
+        print(repr({call}))
+    """)
+
+    result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=300, check=False)
+
+    assert result.returncode == 0, f"exit {result.returncode}: {result.stderr[-2000:]}"
+    if "each" in call or "dynamic" in call:
+        assert result.stdout.count("None") == len(NESTINGS), result.stdout[-500:]
+
+
 @needs_each
 def test_the_extension_hands_back_what_it_will_not_parse(tmp_path):
-    """``None`` for the Python backend to read: a source ruff rejects, one not UTF-8, one too large, one unreadable."""
+    """``None`` for the Python backend to read: a source nested too deep, one ruff rejects, one not UTF-8, one too
+    large, one unreadable."""
     files = {
         "plain.py": b"import os\n",
-        "rejected.py": b"import os\nx = " + b"a if c else " * 203 + b"a\n",  # ruff's nesting limit is 202
-        "keywords.py": b"import os\nf(a=1, a=2)\n",  # the compiler's error, not CPython's parser's
+        "deep.py": nested(IN_POOL).encode(),
+        "invalid.py": b"import os\nx = (\n",
         "latin1.py": b"# -*- coding: latin-1 -*-\nimport os  # caf\xe9\n",
         "large.py": b"import os\n" + b"# padding padding padding padding padding padding\n" * 90_000,  # over 4 MiB
     }
@@ -96,6 +176,48 @@ def test_the_extension_hands_back_what_it_will_not_parse(tmp_path):
     assert each == [(["os"], []), None, None, None, None, None]
 
 
+@needs_each
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param("import os\nf(a=1, a=2)\n", id="a repeated keyword"),
+        pytest.param("import os\nclass C(metaclass=a, metaclass=b): pass\n", id="a repeated metaclass"),
+        pytest.param("import os\nx = " + "a if c else " * 203 + "a\n", id="203 nested conditionals"),
+        pytest.param(nested(IN_POOL - 1), id="as deep as the pool takes"),
+        pytest.param(indented(IN_POOL - 2), id="indented"),
+        pytest.param(nested(IN_POOL - 1, "(" + LADDER, ")"), id="climbing every precedence level at each"),
+        pytest.param(nested(1, "(", ")", " + ".join(["a"] * 60_000)), id="a binary chain counts once"),
+        pytest.param("import os\nx = f" + "()" * 60_000 + "\n", id="a closed bracket counts no more"),
+        pytest.param(nested(IN_POOL - 1, "-", ""), id="prefix operators count each"),
+    ],
+)
+def test_the_extension_reads_what_its_stack_takes(tmp_path, source):
+    """What ruff 0.16 refused (its parser's recursion stopped at 202 levels, and it rejected the compiler's errors)
+    the extension reads, up to the deepest ``depth.rs`` lets its pool parse. The deepest of 10,260 files across
+    sympy, Django, pydantic, textual, numpy and the standard library counted 1,625 (sympy's generated tables)."""
+    (tmp_path / "deep.py").write_text(source)
+
+    assert _rust.rust_parse_imports_each([(str(tmp_path / "deep.py"), "app.deep", False)], False) == [(["os"], [])]
+
+
+@needs_each
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param(nested(IN_POOL), id="one level too deep"),
+        pytest.param(indented(IN_POOL - 1), id="indented"),
+        pytest.param(nested(IN_POOL, "a ** ", ""), id="** nests to the right"),
+        pytest.param("import os\nx = [" + "-1, " * IN_POOL + "]\n", id="a long list of negative numbers"),
+    ],
+)
+def test_the_extension_hands_back_a_line_nested_deeper(tmp_path, source):
+    """One level past the limit, or a count that overstates the nesting (a prefix operator stays counted to the end
+    of its line): handed back, which only costs speed — the Python backend reads it."""
+    (tmp_path / "deep.py").write_text(source)
+
+    assert _rust.rust_parse_imports_each([(str(tmp_path / "deep.py"), "app.deep", False)], False) == [None]
+
+
 FILES = {
     "app/__init__.py": "",
     "app/core.py": "def f():\n    return 1\n",
@@ -105,7 +227,8 @@ FILES = {
 @pytest.mark.parametrize(
     "source",
     [
-        pytest.param("x = " + "a if c else " * 203 + "a\n", id="203 nested conditionals (ruff refuses them)"),
+        pytest.param("x = " + "a if c else " * 203 + "a\n", id="203 nested conditionals (ruff 0.16 refused them)"),
+        pytest.param("x = [" + "-1, " * 5_000 + "]\n", id="5,000 negative numbers (the extension hands them back)"),
         pytest.param("x = " + " + ".join(["a"] * 2_500) + "\n", id="a 2,500-term + chain (astroid gave up at 500)"),
         pytest.param("x = f" + ".a" * 2_500 + "\n", id="a 2,500-link attribute chain"),
     ],

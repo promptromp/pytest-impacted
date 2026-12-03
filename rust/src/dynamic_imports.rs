@@ -151,9 +151,8 @@ impl Table {
 
 /// What `source`'s loader calls import, for the module `module_name` (`dynamic_imports.parse_dynamic_imports`).
 ///
-/// `None` for a source ruff rejects, though CPython's `ast.parse` may accept it (`f(a=1, a=2)` is the compiler's
-/// error, not the parser's), and for one nested deeper than `DEEPEST`: the stdlib pass reads those, so this
-/// never finds less than it.
+/// `None` for a source `crate::parse` will not read, and for one nested deeper than `DEEPEST`: the stdlib pass
+/// reads those, so this never finds less than it.
 pub fn dynamic_imports(
     source: &str,
     module_name: &str,
@@ -167,7 +166,7 @@ pub fn dynamic_imports(
     {
         return Some(Found::default()); // cheap pre-filter: no call to a loader without its name
     }
-    let parsed = ruff_python_parser::parse_module(source).ok()?;
+    let parsed = crate::parse(source)?;
     let suite = parsed.into_suite();
     let mut walk = Walk::default();
     for stmt in &suite {

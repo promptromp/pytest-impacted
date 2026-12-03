@@ -363,10 +363,25 @@ and `AnnAssign`'s, so a type parameter's bound and a `type` alias's value run; t
 `tests/test_dynamic_imports.py` against `rust/src/dynamic_imports.rs` (any non-ASCII character is an
 identifier's, but lone surrogates and the U+FFFD ruff makes of them, so no Unicode version decides; the Rust port
 of `importlib.util.resolve_name` must keep its `rsplit` arithmetic).
-The extension returns `None`, leaving a file to Python (never less than that side), when ruff rejects what CPython
-accepts (`f(a=1, a=2)`, 203 nested conditionals), nesting exceeds `DEEPEST`, or the file is not UTF-8
+The extension returns `None`, leaving a file to Python (never less than that side), when ruff rejects it, a logical
+line nests deeper than its parser can run on the thread's stack (`rust/src/depth.rs`), nesting exceeds `DEEPEST`, or
+the file is not UTF-8
 (`read_source` decodes a PEP 263 cookie), over `LARGEST_SOURCE` or unreadable — for imports by name and
-(`parse_imports_each`, since 0.41) import statements alike. The older dict functions read every file, as an older
+(`parse_imports_each`, since 0.41) import statements alike. ruff 0.17 dropped its parser's recursion limit (202 levels)
+and makes stack growth an opt-in that takes memory without bound, so `depth.rs` counts, in one lexer pass before every
+parse (`lib.rs`'s `parse`, the only call to ruff's parser), the levels a logical line opens: each token but operands,
+commas, colons and an operator after an operand (binary, parsed in a loop; not `**`, which nests to the right), a
+closing bracket taking back what its opening one counted, plus the indent depth. Every level the parser recurses opens
+on a counted token, so it never undercounts; a file no longer than the limit in bytes is not lexed. One rule about
+tokens, never a copy of ruff's grammar (pydantic's Monty mirrors its recursion points in 642 lines, as it must not
+refuse a program; a file handed back only costs speed, and a long line of negative numbers is one). The limits follow
+the stack a counted token took, measured on an Apple Silicon release build: at most 6.4 KiB, a full climb through the
+binary precedence levels; 4,096 on a pool thread (a tenth of its stack), 128 elsewhere. The deepest of 10,260 real files
+counted 1,625. What keeps the margin honest: `tests/test_deep_sources.py`'s `NESTINGS` (every way the parser recurses,
+a million deep, through every function, in a subprocess) and the wheel smoke test, which parses the worst case at the
+pool's limit on all eight platforms before publishing. On a ruff bump, re-measure the stack per level with a standalone
+binary on `ruff_python_parser` (a pyo3 build cannot link) before trusting the limits, and add any new way to recurse to
+`NESTINGS`. The older dict functions read every file, as an older
 pytest-impacted cannot read one handed back (up to 6 MiB, `OLDER_LARGEST_SOURCE`, a larger file importing nothing
 there). More, only where the running Python cannot parse the file (newer syntax). A table an older extension cannot read (ValueError,
 TypeError) leaves every file to that pass. Only UTF-8 crosses into the extension (`_rust.takes`): PyO3 raises

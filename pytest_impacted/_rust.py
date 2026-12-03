@@ -53,9 +53,9 @@ except ImportError:
     RUST_PARSES_DYNAMIC_IMPORTS = False
 
 
-# From 0.41.0 it parses each file or hands it back (``None``): one ruff rejects though CPython compiles it (nested
-# deeper than 202 levels), one not UTF-8, one too large. The Python backend reads those; an older extension
-# returned no imports for them, so a test was lost.
+# From 0.41.0 it parses each file or hands it back (``None``): one ruff rejects, one nested deeper than its parser
+# can take on the stack (``rust/src/depth.rs``), one not UTF-8, one too large. The Python backend reads those; an
+# older extension returned no imports for them, so a test was lost.
 try:
     from pytest_impacted_rs import parse_imports_each as rust_parse_imports_each
 

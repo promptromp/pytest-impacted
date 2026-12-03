@@ -6,8 +6,8 @@ import by name, and never names a parser:
 - :class:`PythonBackend` reads every file, with the standard library's ``ast`` (``parsing``, ``type_only``,
   ``dynamic_imports``);
 - :class:`RustBackend` reads with pytest-impacted-rs (ruff's parser, in parallel), and leaves out what it cannot
-  read: a file ruff rejects though CPython compiles it, one not UTF-8, one too large, every file when the installed
-  extension predates what is asked;
+  read: a file ruff rejects or nested too deep for its parser's stack, one not UTF-8, one too large, every file
+  when the installed extension predates what is asked;
 - :class:`WithFallback` hands what one backend leaves out to another, so the extension never finds fewer imports
   than Python does.
 
