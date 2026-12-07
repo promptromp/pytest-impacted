@@ -32,7 +32,7 @@ jobs:
       id: setup-uv
       # Downloading uv sometimes fails with a transient "fetch failed"; retried once below.
       continue-on-error: true
-      uses: astral-sh/setup-uv@v10.4.1
+      uses: astral-sh/setup-uv@v10.4.2
       with:
         python-version: "3.13"
         version: "latest"
@@ -42,7 +42,7 @@ jobs:
       run: sleep 20
     - name: Install uv and set the python version (retry)
       if: steps.setup-uv.outcome == 'failure'
-      uses: astral-sh/setup-uv@v10.4.1
+      uses: astral-sh/setup-uv@v10.4.2
       with:
         python-version: "3.13"
         version: "latest"
@@ -78,7 +78,7 @@ jobs:
       id: setup-uv
       # Downloading uv sometimes fails with a transient "fetch failed"; retried once below.
       continue-on-error: true
-      uses: astral-sh/setup-uv@v10.4.1
+      uses: astral-sh/setup-uv@v10.4.2
       with:
         python-version: ${{ matrix.python-version }}
         version: "latest"
@@ -88,7 +88,7 @@ jobs:
       run: sleep 20
     - name: Install uv and set the python version (retry)
       if: steps.setup-uv.outcome == 'failure'
-      uses: astral-sh/setup-uv@v10.4.1
+      uses: astral-sh/setup-uv@v10.4.2
       with:
         python-version: ${{ matrix.python-version }}
         version: "latest"
@@ -128,7 +128,7 @@ jobs:
     steps:
     - uses: actions/checkout@v7
     - name: Install uv and set the python version
-      uses: astral-sh/setup-uv@v10.4.1
+      uses: astral-sh/setup-uv@v10.4.2
       with:
         python-version: ${{ matrix.python-version }}
         version: "latest"
