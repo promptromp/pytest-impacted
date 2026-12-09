@@ -5,9 +5,10 @@ extensions, then drives it: git state -> changed files -> impacted modules ->
 impacted test files.
 """
 
+import functools
 import os
-from collections.abc import Sequence
-from pathlib import Path
+from collections.abc import Callable, Iterable, Sequence
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 import networkx as nx
@@ -45,10 +46,38 @@ from pytest_impacted.validation import normalized_module
 def matches_impacted_tests(item_path: str, *, impacted_tests: list[str]) -> bool:
     """Check if the item path matches any of the impacted tests.
 
-    Public API. The plugin uses it as the legacy path-suffix match on ``item.location``,
+    Public API. The plugin uses this rule as the legacy path-suffix match on ``item.location``,
     alongside matching ``item.path`` and the resolved location (see ``plugin._impacted_items``).
+    Separators are normalized because pytest, git and extension paths may use different
+    spellings, including on Windows. Each call reads every impacted test: to match many item
+    paths against one list, build ``impacted_test_matcher`` once, as the plugin does.
     """
-    return any(test == item_path or test.endswith(os.sep + item_path) for test in impacted_tests)
+    return impacted_test_matcher(impacted_tests)(item_path)
+
+
+def impacted_test_matcher(impacted_tests: Iterable[str]) -> Callable[[str], bool]:
+    """``matches_impacted_tests`` for many item paths: each impacted test and each item path is read once.
+
+    An item path matches an impacted test it equals or ends, at a component boundary. Both are compared as
+    lexical POSIX spellings: ``\\`` read as ``/`` and ``.`` components dropped, while ``..`` is kept, since
+    collapsing it may cross a symlink. Per item, a set lookup: scanning every impacted test made a narrow run
+    (most items match nothing) seconds slower.
+    """
+    suffixes: set[str] = set()
+    for test in impacted_tests:
+        parts = _normalized_match_path(test).split("/")
+        suffixes.update("/".join(parts[start:]) for start in range(len(parts)))
+
+    @functools.cache
+    def matches(item_path: str) -> bool:
+        return _normalized_match_path(item_path) in suffixes
+
+    return matches
+
+
+def _normalized_match_path(path: str) -> str:
+    """Return a lexical POSIX spelling without redundant path components."""
+    return str(PurePosixPath(path.replace("\\", "/")))
 
 
 def build_strategy_with_extensions(

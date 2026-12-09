@@ -556,8 +556,9 @@ def _impacted_items(items: list[pytest.Item], impacted_tests: list[str], root_di
     file its test function is defined in (``item.location``). They differ for an
     inherited test (the base class's module) and a pytest-bdd scenario (inside
     ``pytest_bdd``); matching only one of them skipped tests, so either selects it.
-    The location is also matched the way it always was, by path suffix, so nothing
-    selected before is lost (e.g. a location outside a symlinked rootdir).
+    The location is also matched the way it always was, by path suffix (either
+    separator), so nothing selected before is lost (e.g. a location outside a
+    symlinked rootdir).
 
     Import analysis only ranks *test modules*, so two kinds of item always run:
     items from non-Python files (a ``--doctest-glob`` text file, a YAML collector)
@@ -565,6 +566,7 @@ def _impacted_items(items: list[pytest.Item], impacted_tests: list[str], root_di
     """
     traversal, api = _traversal(), _api()
     spelled = {root_dir / test for test in impacted_tests}
+    matches_by_suffix = api.impacted_test_matcher(impacted_tests)
     impacted: set[Path] | None = None
     resolved: dict[Path, Path] = {}
 
@@ -586,7 +588,7 @@ def _impacted_items(items: list[pytest.Item], impacted_tests: list[str], root_di
             location in spelled
             or is_impacted(item.path)
             or is_impacted(location)
-            or api.matches_impacted_tests(item.location[0], impacted_tests=impacted_tests)
+            or matches_by_suffix(item.location[0])
         )
 
     return {item for item in items if selects(item)}
