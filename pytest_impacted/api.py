@@ -7,7 +7,7 @@ impacted test files.
 
 import os
 from collections.abc import Sequence
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 import networkx as nx
@@ -47,8 +47,16 @@ def matches_impacted_tests(item_path: str, *, impacted_tests: list[str]) -> bool
 
     Public API. The plugin uses it as the legacy path-suffix match on ``item.location``,
     alongside matching ``item.path`` and the resolved location (see ``plugin._impacted_items``).
+    Separators are normalized because pytest, git and extension paths may use different
+    spellings, including on Windows.
     """
-    return any(test == item_path or test.endswith(os.sep + item_path) for test in impacted_tests)
+    item = _normalized_match_path(item_path)
+    return any((test := _normalized_match_path(path)) == item or test.endswith("/" + item) for path in impacted_tests)
+
+
+def _normalized_match_path(path: str) -> str:
+    """Return a lexical POSIX spelling without redundant path components."""
+    return str(PurePosixPath(path.replace("\\", "/")))
 
 
 def build_strategy_with_extensions(

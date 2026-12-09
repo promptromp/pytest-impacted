@@ -62,6 +62,36 @@ from .git_helpers import write_files
             False,
             id="false_suffix_no_boundary",
         ),
+        pytest.param(
+            r"tests\test_example.py",
+            ["project/module/tests/test_example.py"],
+            True,
+            id="backslash_item_path",
+        ),
+        pytest.param(
+            "tests/test_example.py",
+            [r"project\module\tests\test_example.py"],
+            True,
+            id="backslash_impacted_path",
+        ),
+        pytest.param(
+            "./tests/test_example.py",
+            ["project/module/tests/test_example.py"],
+            True,
+            id="redundant_item_component",
+        ),
+        pytest.param(
+            "tests/test_example.py",
+            ["project/module/tests/./test_example.py"],
+            True,
+            id="redundant_impacted_component",
+        ),
+        pytest.param(
+            "tests/test_example.py",
+            ["project/module/tests/../test_example.py"],
+            False,
+            id="parent_component_not_collapsed",
+        ),
     ],
 )
 def test_matches_impacted_tests(item_path, impacted_tests, expected):
