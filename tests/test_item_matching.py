@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from pytest_impacted import traversal
+from pytest_impacted import api, traversal
 from pytest_impacted.plugin import _impacted_items
 
 from .git_helpers import INI, assert_selected, edit_file, run
@@ -142,12 +142,32 @@ def test_relative_impacted_entries_are_anchored_at_the_root_not_the_cwd(root, mo
     assert item in _impacted_items([item], ["tests/test_a.py"], root)
 
 
-def test_a_location_matched_by_suffix_is_still_selected(root):
+@pytest.mark.parametrize("impacted", ["/elsewhere/checkout/tests/test_a.py", r"C:\elsewhere\checkout\tests\test_a.py"])
+def test_a_location_matched_by_suffix_is_still_selected(root, impacted):
     """Anything 0.31.0's suffix match selected stays selected, e.g. a location
-    outside a symlinked rootdir, which resolves to a different physical file."""
+    outside a symlinked rootdir, which resolves to a different physical file;
+    spelled with either separator."""
     item = fake_item(root, "tests/test_b.py", "tests/test_a.py")
 
-    assert item in _impacted_items([item], ["/elsewhere/checkout/tests/test_a.py"], root)
+    assert item in _impacted_items([item], [impacted], root)
+
+
+def test_a_narrow_run_reads_each_impacted_path_and_location_once(root, monkeypatch):
+    """Items matching nothing, most of a narrow run, cost one lookup each: matching every
+    item against every impacted file made such a run seconds slower."""
+    read = []
+    normalized = api._normalized_match_path
+
+    def recording(path):
+        read.append(path)
+        return normalized(path)
+
+    monkeypatch.setattr(api, "_normalized_match_path", recording)
+    impacted = [f"tests/test_{index}.py" for index in range(1000)]
+    items = [fake_item(root, "tests/test_b.py", location) for location in ("tests/base.py", "tests/test_b.py") * 50]
+
+    assert _impacted_items(items, impacted, root) == set()
+    assert sorted(read) == sorted([*impacted, "tests/base.py", "tests/test_b.py"])
 
 
 def test_distinct_items_in_the_same_file_are_judged_independently(root):

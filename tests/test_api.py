@@ -9,7 +9,7 @@ import networkx as nx
 import pytest
 
 from pytest_impacted import api as api_module, graph
-from pytest_impacted.api import _test_files, get_impacted_tests, matches_impacted_tests
+from pytest_impacted.api import _test_files, get_impacted_tests, impacted_test_matcher, matches_impacted_tests
 from pytest_impacted.git import GitMode
 from pytest_impacted.strategies import (
     CompositeImpactStrategy,
@@ -92,10 +92,35 @@ from .git_helpers import write_files
             False,
             id="parent_component_not_collapsed",
         ),
+        pytest.param(
+            "test_example.py",
+            [r"project\module\tests\foo_test_example.py"],
+            False,
+            id="backslash_false_suffix_no_boundary",
+        ),
+        pytest.param(
+            r"tests/sub\test_example.py",
+            [r"project\module/tests\sub/test_example.py"],
+            True,
+            id="mixed_separators",
+        ),
+        pytest.param(
+            "tests/test_example.py",
+            ["/elsewhere/checkout/tests/test_example.py"],
+            True,
+            id="absolute_impacted_path",
+        ),
+        pytest.param(
+            r"tests\test_example.py",
+            [r"C:\elsewhere\checkout\tests\test_example.py"],
+            True,
+            id="windows_absolute_impacted_path",
+        ),
     ],
 )
 def test_matches_impacted_tests(item_path, impacted_tests, expected):
     assert matches_impacted_tests(item_path, impacted_tests=impacted_tests) is expected
+    assert impacted_test_matcher(impacted_tests)(item_path) is expected
 
 
 @patch("pytest_impacted.api.find_impacted_files_in_repo")

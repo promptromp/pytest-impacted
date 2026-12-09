@@ -260,7 +260,9 @@ paths. A node's source file is its `path` attribute: resolve with `_module_path`
 the dotted name (src-layout names drop `src/`). `is_test_module` is false for any `conftest`, even under `tests/`.
 
 **A collected item is selected if `item.path` *or* `item.location` is an impacted file**
-(`plugin._impacted_items`), location also matched by path suffix. They differ for inherited tests (location: the
+(`plugin._impacted_items`), location also matched by path suffix, either separator (`api.impacted_test_matcher`,
+built once per call: a set lookup per item; `matches_impacted_tests` per item reads every impacted path, seconds on a
+narrow run). They differ for inherited tests (location: the
 base's module; path alone misses a base changed with no graph edge) and pytest-bdd scenarios (location inside
 `pytest_bdd`; location alone misses them). Keep every half — each only adds tests. Items analysis cannot judge
 always run, even when nothing is impacted: from non-Python files (`--doctest-glob`, YAML collectors),
